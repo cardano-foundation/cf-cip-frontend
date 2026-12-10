@@ -147,6 +147,12 @@ export function TableOfContents({ className }: TableOfContentsProps) {
               variant="ghost"
               size="sm"
               onClick={() => setIsCollapsed(!isCollapsed)}
+              aria-label={
+                isCollapsed
+                  ? 'Expand table of contents'
+                  : 'Collapse table of contents'
+              }
+              aria-expanded={!isCollapsed}
               className="hover:bg-accent/50 h-6 w-6 p-0"
             >
               <ChevronRightIcon
@@ -170,11 +176,14 @@ export function TableOfContents({ className }: TableOfContentsProps) {
       {!isCollapsed && (
         <div>
           <ScrollArea ref={scrollAreaRef} className="h-[60vh]" maskHeight={0}>
-            <nav className="space-y-0.5 p-2">
+            <nav aria-label="Table of contents" className="space-y-0.5 p-2">
               {headings.map((heading, index) => (
                 <button
                   key={heading.id}
                   ref={activeId === heading.id ? activeElementRef : null}
+                  aria-current={
+                    activeId === heading.id ? 'location' : undefined
+                  }
                   onClick={() => scrollToHeading(heading.id)}
                   className={cn(
                     'group hover:bg-accent/60 hover:text-accent-foreground w-full rounded-md px-3 py-2 text-left transition-colors',
@@ -199,5 +208,59 @@ export function TableOfContents({ className }: TableOfContentsProps) {
         </div>
       )}
     </div>
+  )
+}
+
+// Collapsed "On this page" list for screens where the sticky sidebar table of
+// contents (xl and up) is hidden. Lists the article's h2 and h3 headings.
+export function MobileTableOfContents({ className }: TableOfContentsProps) {
+  const [headings, setHeadings] = useState<HeadingData[]>([])
+  const detailsRef = useRef<HTMLDetailsElement>(null)
+
+  useEffect(() => {
+    const elements = document.querySelectorAll('article h2[id], article h3[id]')
+    setHeadings(
+      Array.from(elements).map((heading) => ({
+        id: heading.id,
+        text: heading.textContent || '',
+        level: parseInt(heading.tagName.substring(1)),
+      })),
+    )
+  }, [])
+
+  if (headings.length < 2) return null
+
+  return (
+    <details
+      ref={detailsRef}
+      className={cn(
+        'bg-card/50 group rounded-xl border xl:hidden [&_summary::-webkit-details-marker]:hidden',
+        className,
+      )}
+    >
+      <summary className="text-muted-foreground flex cursor-pointer list-none items-center gap-2 p-4 text-sm font-medium">
+        <BookOpenIcon className="h-4 w-4" />
+        On this page
+        <ChevronRightIcon className="ml-auto h-4 w-4 transition-transform group-open:rotate-90" />
+      </summary>
+      <nav
+        aria-label="On this page"
+        className="max-h-[50vh] overflow-y-auto border-t p-2"
+      >
+        {headings.map((heading) => (
+          <a
+            key={heading.id}
+            href={`#${heading.id}`}
+            onClick={() => detailsRef.current?.removeAttribute('open')}
+            className={cn(
+              'text-muted-foreground hover:text-foreground hover:bg-accent/60 block rounded-md px-3 py-1.5 text-sm break-words',
+              heading.level === 3 && 'pl-6 text-xs',
+            )}
+          >
+            {heading.text}
+          </a>
+        ))}
+      </nav>
+    </details>
   )
 }

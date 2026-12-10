@@ -584,3 +584,37 @@
 [data-sort='updated-desc'] [data-sort-item] {
   order: var(--sort-updated-desc);
 }
+
+/* Copy button added to code blocks by lib/rehype-copy-code.ts. Plain CSS:
+   the generated content HTML is not scanned for Tailwind classes. */
+[data-rehype-pretty-code-figure] {
+  position: relative;
+}
+.copy-code {
+  position: absolute;
+  top: calc(var(--spacing) * 2);
+  right: calc(var(--spacing) * 2);
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) - 4px);
+  background-color: var(--color-background);
+  color: var(--color-muted-foreground);
+  padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 2);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+[data-rehype-pretty-code-figure]:hover .copy-code,
+.copy-code:focus-visible,
+.copy-code[data-copied] {
+  opacity: 1;
+}
+.copy-code:hover {
+  color: var(--color-foreground);
+}
+@media (hover: none) {
+  .copy-code {
+    opacity: 1;
+  }
+}

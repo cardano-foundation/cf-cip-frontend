@@ -1,5 +1,6 @@
 import React from 'react'
-import { allCips, allCps } from 'content-collections'
+import type { DocSummary, SearchIndex } from '@/lib/doc-types'
+import { statusBadgeColor } from '@/lib/status'
 
 export type SearchableItem = {
   id: string
@@ -17,54 +18,28 @@ export type SearchableItem = {
 
 export type ScoredItem = SearchableItem & { score: number }
 
-function cleanName(name: string): string {
-  return name.replace(/<[^>]*>/g, '').trim()
-}
-
-function cleanNames(names: string[]): string[] {
-  return names.map(cleanName).filter(Boolean)
-}
-
-export function getAllSearchableItems(): SearchableItem[] {
-  const sortedCips = [...allCips].sort((a, b) => a.CIP - b.CIP)
-  const sortedCps = [...allCps].sort((a, b) => a.CPS - b.CPS)
-
-  return [
-    ...sortedCips.map((cip) => ({
-      id: `CIP-${cip.CIP}`,
-      title: cip.Title,
-      url: `/cip/${cip.slug}`,
-      type: 'CIP' as const,
-      content: cip.content || '',
-      status: cip.Status?.split(' ')[0].toLowerCase() || '',
-      category: cip.Category || '',
-      statusBadgeColor: cip.statusBadgeColor,
-      authors: cleanNames(
-        Array.isArray(cip.Authors) ? cip.Authors : [cip.Authors],
-      ),
-      implementors: cleanNames(
-        Array.isArray(cip.Implementors)
-          ? cip.Implementors.map(String)
-          : cip.Implementors
-            ? [String(cip.Implementors)]
-            : [],
-      ),
-      created: cip.Created,
-    })),
-    ...sortedCps.map((cps) => ({
-      id: `CPS-${cps.CPS}`,
-      title: cps.Title,
-      url: `/cps/${cps.slug}`,
-      type: 'CPS' as const,
-      content: cps.content || '',
-      status: cps.Status?.split(' ')[0].toLowerCase() || '',
-      category: cps.Category || '',
-      statusBadgeColor: cps.statusBadgeColor,
-      authors: cleanNames(cps.Authors || []),
-      implementors: [],
-      created: cps.Created,
-    })),
-  ]
+// Combines the always-available document list with the lazily loaded
+// full-text data. Before that data arrives, ID and title search still work.
+export function getAllSearchableItems(
+  docs: DocSummary[],
+  searchIndex: SearchIndex | null = null,
+): SearchableItem[] {
+  return docs.map((doc) => {
+    const entry = searchIndex?.[doc.url]
+    return {
+      id: doc.id,
+      title: doc.title,
+      url: doc.url,
+      type: doc.type,
+      content: entry?.content ?? '',
+      status: doc.status,
+      category: doc.category,
+      statusBadgeColor: statusBadgeColor(doc.status),
+      authors: entry?.authors ?? [],
+      implementors: entry?.implementors ?? [],
+      created: doc.created,
+    }
+  })
 }
 
 export function getFilterOptions(items: SearchableItem[]) {
@@ -123,60 +98,116 @@ export function getFilterOptions(items: SearchableItem[]) {
   }
 }
 
-export function scoreItem(item: SearchableItem, query: string): number {
-  const q = query.toLowerCase().trim()
-  if (!q) return 0
+// 'CIP-0030', 'cip 30', 'cip30', 'CPS-9' or a bare '30'
+const ID_QUERY = /^(cip|cps)?[\s_-]*0*(\d{1,4})$/i
 
-  const titleLower = item.title.toLowerCase()
-  const idLower = item.id.toLowerCase()
-  const contentLower = item.content?.toLowerCase() || ''
+function normalize(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+type IndexedFields = {
+  title: string
+  titleWords: string[]
+  meta: string
+  headings: string
+  content: string
+}
+
+// Normalised copies of each document's text, keyed by URL so callers that
+// rebuild item objects on every keystroke still hit the cache.
+const fieldCache = new Map<string, IndexedFields>()
+
+function indexedFields(item: SearchableItem): IndexedFields {
+  const key = `${item.url}|${item.content.length}`
+  const cached = fieldCache.get(key)
+  if (cached) return cached
+
+  const title = normalize(item.title)
+  const fields = {
+    title: ` ${title} `,
+    titleWords: title.split(' '),
+    meta: ` ${normalize(
+      [...item.authors, ...item.implementors, item.category].join(' '),
+    )} `,
+    headings: ` ${normalize(
+      item.content
+        .split('\n')
+        .filter((line) => line.trimStart().startsWith('#'))
+        .join(' '),
+    )} `,
+    content: ` ${normalize(item.content)} `,
+  }
+  fieldCache.set(key, fields)
+  return fields
+}
+
+function countOccurrences(haystack: string, needle: string, max: number) {
+  let count = 0
+  let index = haystack.indexOf(needle)
+  while (index !== -1 && count < max) {
+    count++
+    index = haystack.indexOf(needle, index + needle.length)
+  }
+  return count
+}
+
+function documentNumber(item: SearchableItem): number | null {
+  if (item.type !== 'CIP' && item.type !== 'CPS') return null
+  const match = item.id.match(/(\d+)$/)
+  return match ? parseInt(match[1], 10) : null
+}
+
+export function scoreItem(item: SearchableItem, query: string): number {
+  const raw = query.trim()
+  if (!raw) return 0
 
   let score = 0
 
-  // Exact ID match gets highest score
-  if (idLower === q) score += 100
-  // ID starts with search gets high score
-  else if (idLower.startsWith(q)) score += 80
-  // ID contains search gets medium score
-  else if (idLower.includes(q)) score += 60
-
-  // Title starts with search gets high score
-  if (titleLower.startsWith(q)) score += 70
-  // Title contains search gets lower score
-  else if (titleLower.includes(q)) score += 40
-
-  // Word boundary matches get bonus
-  const words = titleLower.split(/\s+/)
-  if (words.some((word) => word.startsWith(q))) score += 20
-
-  // Full-text content search
-  if (item.content) {
-    // Exact phrase match in content gets medium score
-    if (contentLower.includes(q)) {
-      score += 30
-
-      // Bonus for multiple occurrences
-      const occurrences = (
-        contentLower.match(
-          new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'),
-        ) || []
-      ).length
-      if (occurrences > 1) score += Math.min(occurrences * 5, 25)
+  // A query that names a document ('CIP-0030', 'cip 30', '30') puts that
+  // document first, whatever else matches.
+  const idQuery = raw.match(ID_QUERY)
+  if (idQuery) {
+    const number = parseInt(idQuery[2], 10)
+    const prefix = idQuery[1]?.toUpperCase()
+    if (documentNumber(item) === number && (!prefix || prefix === item.type)) {
+      score += 1000
     }
+  }
 
-    // Word boundary matches in content
-    const contentWords = contentLower.split(/\s+/)
-    const matchingWords = contentWords.filter((word) => word.includes(q)).length
-    if (matchingWords > 0) {
-      score += Math.min(matchingWords * 2, 15)
-    }
+  const q = normalize(raw)
+  const terms = q.split(' ').filter(Boolean)
+  if (terms.length === 0) return score
 
-    // Bonus for matches in headers (lines starting with #)
-    const lines = contentLower.split('\n')
-    const headerMatches = lines.filter(
-      (line) => line.trim().startsWith('#') && line.includes(q),
-    ).length
-    if (headerMatches > 0) score += headerMatches * 10
+  const fields = indexedFields(item)
+
+  // Every term must appear somewhere; each field weighs differently.
+  let termScore = 0
+  for (const term of terms) {
+    const padded = ` ${term} `
+    let best = 0
+    if (fields.titleWords.includes(term)) best = Math.max(best, 50)
+    else if (fields.titleWords.some((w) => w.startsWith(term)))
+      best = Math.max(best, 40)
+    else if (fields.title.includes(term)) best = Math.max(best, 25)
+    if (fields.meta.includes(padded)) best = Math.max(best, 35)
+    else if (fields.meta.includes(term)) best = Math.max(best, 20)
+    if (fields.headings.includes(term)) best = Math.max(best, 15)
+    const occurrences = countOccurrences(fields.content, term, 20)
+    if (occurrences > 0) best = Math.max(best, 5) + Math.min(occurrences, 20)
+
+    if (best === 0) return score
+    termScore += best
+  }
+  score += termScore
+
+  // Whole-phrase bonuses for multi-word queries
+  if (terms.length > 1) {
+    if (fields.title.includes(q)) score += 60
+    else if (fields.headings.includes(q)) score += 25
+    else if (fields.content.includes(q)) score += 15
   }
 
   return score
@@ -191,6 +222,7 @@ export type SearchFilters = {
 }
 
 export type SortOption =
+  | 'relevance'
   | 'number-asc'
   | 'number-desc'
   | 'title-asc'
@@ -207,7 +239,7 @@ export function searchItems(
   items: SearchableItem[],
   query: string,
   filters: SearchFilters = {},
-  sort: SortOption = 'number-asc',
+  sort: SortOption = 'relevance',
   limit?: number,
 ): ScoredItem[] {
   const {
@@ -263,8 +295,14 @@ function applySorting(
   limit?: number,
 ): ScoredItem[] {
   const sorted = [...items]
+  const byNumber = (a: ScoredItem, b: ScoredItem) =>
+    extractNumber(a.id) - extractNumber(b.id)
 
   switch (sort) {
+    case 'relevance':
+      // Without a query every score is 0, so this falls back to number order.
+      sorted.sort((a, b) => b.score - a.score || byNumber(a, b))
+      break
     case 'number-asc':
       sorted.sort((a, b) => extractNumber(a.id) - extractNumber(b.id))
       break
@@ -288,20 +326,29 @@ function applySorting(
   return limit ? sorted.slice(0, limit) : sorted
 }
 
+function queryTerms(searchTerm: string): string[] {
+  return searchTerm
+    .split(/[^A-Za-z0-9]+/)
+    .filter((term) => term.length >= 2)
+    .sort((a, b) => b.length - a.length)
+}
+
+const escapeRegExp = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 export function highlightSearchTerm(
   text: string,
   searchTerm: string,
 ): React.ReactNode {
   if (!searchTerm || !text) return text
 
-  const regex = new RegExp(
-    `(${searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`,
-    'gi',
-  )
+  const terms = [searchTerm.trim(), ...queryTerms(searchTerm)].filter(Boolean)
+  const regex = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi')
+  const lowerTerms = new Set(terms.map((term) => term.toLowerCase()))
   const parts = text.split(regex)
 
   return parts.map((part, index) => {
-    if (part.toLowerCase() === searchTerm.toLowerCase()) {
+    if (lowerTerms.has(part.toLowerCase())) {
       return React.createElement(
         'mark',
         {
@@ -324,8 +371,13 @@ export function getContentSnippet(
   if (!content || !searchTerm) return ''
 
   const lowerContent = content.toLowerCase()
-  const lowerTerm = searchTerm.toLowerCase()
-  const index = lowerContent.indexOf(lowerTerm)
+  // Prefer the whole phrase, then the longest single word that occurs
+  const candidates = [searchTerm.trim(), ...queryTerms(searchTerm)]
+  let index = -1
+  for (const candidate of candidates) {
+    index = lowerContent.indexOf(candidate.toLowerCase())
+    if (index !== -1) break
+  }
 
   if (index === -1) return ''
 

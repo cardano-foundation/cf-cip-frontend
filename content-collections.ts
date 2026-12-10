@@ -1,4 +1,8 @@
-import { defineCollection, defineConfig } from '@content-collections/core'
+import {
+  defineCollection,
+  defineConfig,
+  defineParser,
+} from '@content-collections/core'
 import { compileMarkdown } from '@content-collections/markdown'
 import { z } from 'zod'
 import fs from 'fs'
@@ -8,35 +12,33 @@ import rehypePrettyCode from 'rehype-pretty-code'
 import rehypeSlug from 'rehype-slug'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
-import remarkComment from 'remark-comment'
+import remarkStripComments from './lib/remark-strip-comments'
 import remarkGithubAlerts from 'remark-github-alerts'
 import rehypeKatex from 'rehype-katex'
 // @ts-ignore
 import remarkMermaid from 'remark-mermaid'
 import remarkRemoveToc from './lib/remark-remove-toc'
 import remarkRelativeLinks from './lib/remark-relative-links'
+import remarkLinkMentions from './lib/remark-link-mentions'
 import rehypeRelativeImages from './lib/rehype-relative-images'
 import rehypeUniqueIds from './lib/rehype-unique-ids'
+import rehypeCopyCode from './lib/rehype-copy-code'
+import { getHighlighter } from './lib/highlighter'
 import { normalizeLinkEntries } from './lib/link-entries'
+import { statusBadgeColor } from './lib/status'
+import { annexParam, isMovedStub } from './lib/annex-slug'
+import { normalizeMath } from './lib/normalize-math'
 
-const statusBadgeColor = (doc: { Status: string }) => {
-  // Statuses may carry a parenthetical reason, e.g. 'Inactive (superseded by CIP-0121)'
-  const status = doc.Status.replace(/\s*\(.*\)\s*$/, '').trim()
-  switch (status) {
-    case 'Proposed':
-    case 'Draft':
-      return 'bg-cf-blue-600/30 ring-cf-blue-600/30 text-blue-600'
-    case 'Solved':
-    case 'Active':
-      return 'bg-cf-green-600/30 ring-cf-green-600/30 text-green-600'
-    case 'Inactive':
-      return 'bg-cf-red-600/20 ring-cf-red-600/20 text-red-600'
-    case 'Open':
-      return 'bg-cf-yellow-600/20 ring-cf-yellow-600/20 text-yellow-600'
-    default:
-      return 'bg-white/10 ring-gray-100/10 text-slate-300'
-  }
-}
+// Annex pages only render their markdown. Some annexes carry front matter
+// that is not valid YAML (CIP-0113's deprecated/v0.md has 'CIP: ?'), and the
+// default parser makes content-collections drop such a file without any build
+// error. This parser strips front matter without interpreting it.
+const annexParser = defineParser({
+  hasContent: true,
+  parse: (fileContent: string) => ({
+    content: fileContent.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim(),
+  }),
+})
 
 // Document numbers are usually plain integers but may be quoted strings
 // (e.g. '0381') or '?' placeholders; fall back to the directory name
@@ -84,6 +86,79 @@ type NodeType = {
     className: string[]
   }
 }
+
+type CompileContext = Parameters<typeof compileMarkdown>[0]
+type CompileDocument = Parameters<typeof compileMarkdown>[1]
+
+// One markdown pipeline for every collection, so CIPs, CPSs and their
+// annexes render the same features (alerts, math, mermaid, code defaults).
+const renderMarkdown = (
+  context: CompileContext,
+  doc: CompileDocument & { _meta: { directory: string } },
+) =>
+  compileMarkdown(
+    context,
+    { ...doc, content: normalizeMath(doc.content) },
+    {
+      remarkPlugins: [
+        remarkMath,
+        remarkGfm,
+        remarkStripComments,
+        remarkGithubAlerts,
+        remarkRemoveToc,
+        [remarkRelativeLinks, { sourceDir: doc._meta.directory }],
+        [remarkLinkMentions, { sourceDir: doc._meta.directory }],
+        [remarkMermaid, { simple: true }],
+      ],
+      rehypePlugins: [
+        // MathML only: browsers render it natively, and the default
+        // HTML+MathML output shows every formula twice without KaTeX's CSS.
+        [rehypeKatex, { output: 'mathml', strict: 'ignore' }],
+        rehypeSlug,
+        rehypeUniqueIds,
+        [
+          rehypeAutolinkHeadings,
+          {
+            behavior: 'append',
+            properties: {
+              className: ['subheading-anchor'],
+              ariaLabel: 'Link to section',
+              tabIndex: -1,
+            },
+          },
+        ],
+        [rehypeRelativeImages, { sourceDir: doc._meta.directory }],
+        [
+          rehypePrettyCode,
+          {
+            keepBackground: false,
+            getHighlighter,
+            theme: {
+              dark: 'github-dark',
+              light: 'github-light',
+            },
+            defaultLang: {
+              block: 'plaintext',
+              inline: 'plaintext',
+            },
+            onVisitLine(node: NodeType) {
+              if (node.children.length === 0) {
+                node.children = [{ type: 'text', value: ' ' }]
+              }
+            },
+            onVisitHighlightedLine(node: NodeType) {
+              node.properties.className.push('line--highlighted')
+            },
+            onVisitHighlightedWord(node: NodeType) {
+              node.properties.className = ['word--highlighted']
+            },
+          },
+        ],
+        rehypeCopyCode,
+      ],
+      allowDangerousHtml: true,
+    },
+  )
 
 const cip = defineCollection({
   name: 'cip',
@@ -134,75 +209,7 @@ const cip = defineCollection({
       doc['Solution To'] ?? doc['Solution-To'],
     )
 
-    // Compile markdown to HTML
-    const html = await compileMarkdown(context, doc, {
-      remarkPlugins: [
-        remarkMath,
-        remarkGfm,
-        remarkComment,
-        remarkGithubAlerts,
-        remarkRemoveToc,
-        [
-          remarkRelativeLinks,
-          {
-            basePath: `/cip/${dirName.toLowerCase()}`,
-            docType: 'cip',
-            docId: dirName.toLowerCase(),
-          },
-        ],
-        [remarkMermaid, { simple: true }],
-      ],
-      rehypePlugins: [
-        rehypeKatex,
-        rehypeSlug,
-        rehypeUniqueIds,
-        [
-          rehypeAutolinkHeadings,
-          {
-            behavior: 'append',
-            properties: {
-              className: ['subheading-anchor'],
-              ariaLabel: 'Link to section',
-              tabIndex: -1,
-            },
-          },
-        ],
-        [
-          rehypeRelativeImages,
-          {
-            docType: 'cip',
-            docId: dirName.toLowerCase(),
-            isAnnexPage: false,
-          },
-        ],
-        [
-          rehypePrettyCode,
-          {
-            keepBackground: false,
-            theme: {
-              dark: 'github-dark',
-              light: 'github-light',
-            },
-            defaultLang: {
-              block: 'plaintext',
-              inline: 'plaintext',
-            },
-            onVisitLine(node: NodeType) {
-              if (node.children.length === 0) {
-                node.children = [{ type: 'text', value: ' ' }]
-              }
-            },
-            onVisitHighlightedLine(node: NodeType) {
-              node.properties.className.push('line--highlighted')
-            },
-            onVisitHighlightedWord(node: NodeType) {
-              node.properties.className = ['word--highlighted']
-            },
-          },
-        ],
-      ],
-      allowDangerousHtml: true,
-    })
+    const html = await renderMarkdown(context, doc)
 
     return {
       ...doc,
@@ -213,7 +220,7 @@ const cip = defineCollection({
       Discussions: discussions,
       'Solution To': solutionTo,
       Updated: updatedDate(doc, dirName),
-      statusBadgeColor: statusBadgeColor(doc),
+      statusBadgeColor: statusBadgeColor(doc.Status),
       slug: dirName,
       slugAsParams: doc._meta.path,
       html, // Add the compiled HTML
@@ -234,6 +241,7 @@ const cip = defineCollection({
 
 const cipAnnex = defineCollection({
   name: 'cipAnnex',
+  parser: annexParser,
   directory: 'content/cip',
   include: '**/*.md',
   exclude: ['**/README.md', 'CIP-*/page.md'],
@@ -242,94 +250,17 @@ const cipAnnex = defineCollection({
   }),
   transform: async (doc, context) => {
     // Extract directory and file name
+    if (isMovedStub(doc.content)) return context.skip('moved to README')
+
     const dirParts = doc._meta.directory.split('/')
     const cipDirName = dirParts.find((part) => part.startsWith('CIP-'))
-    const fileName = doc._meta.fileName.replace('.md', '')
 
-    // Handle subdirectory files (e.g., CPD/page.md)
-    // Check if there are more than 2 parts (CIP-XXXX/subdirectory)
     const isSubdirectoryFile = dirParts.length > 1
-    let slug = ''
+    // Path of this file inside its document directory, e.g. 'CPD/page.md'
+    const relativePath = [...dirParts.slice(1), doc._meta.fileName].join('/')
+    const slug = `${cipDirName}-${annexParam(relativePath)}`
 
-    if (isSubdirectoryFile) {
-      // For subdirectory files, create slug like: CIP-0021-CPD
-      const subdirName = dirParts[dirParts.length - 1]
-      slug = `${cipDirName}-${subdirName}`
-    } else {
-      // For regular annex files, keep existing behavior
-      slug = `${cipDirName}-${fileName}`
-    }
-
-    // Compile markdown to HTML
-    const html = await compileMarkdown(context, doc, {
-      remarkPlugins: [
-        remarkMath,
-        remarkGfm,
-        remarkComment,
-        remarkRemoveToc,
-        [
-          remarkRelativeLinks,
-          {
-            basePath: `/cip/${cipDirName?.toLowerCase()}`,
-            docType: 'cip',
-            docId: cipDirName?.toLowerCase(),
-          },
-        ],
-        [remarkMermaid, { simple: true }],
-      ],
-      rehypePlugins: [
-        rehypeKatex,
-        rehypeSlug,
-        rehypeUniqueIds,
-        [
-          rehypeAutolinkHeadings,
-          {
-            behavior: 'append',
-            properties: {
-              className: ['subheading-anchor'],
-              ariaLabel: 'Link to section',
-              tabIndex: -1,
-            },
-          },
-        ],
-        [
-          rehypeRelativeImages,
-          {
-            docType: 'cip',
-            docId: cipDirName?.toLowerCase(),
-            isAnnexPage: isSubdirectoryFile,
-            annexName: isSubdirectoryFile
-              ? dirParts[dirParts.length - 1]
-              : undefined,
-          },
-        ],
-        [
-          rehypePrettyCode,
-          {
-            keepBackground: false,
-            theme: {
-              dark: 'github-dark',
-              light: 'github-light',
-            },
-            defaultLang: {
-              inline: 'plaintext',
-            },
-            onVisitLine(node: NodeType) {
-              if (node.children.length === 0) {
-                node.children = [{ type: 'text', value: ' ' }]
-              }
-            },
-            onVisitHighlightedLine(node: NodeType) {
-              node.properties.className.push('line--highlighted')
-            },
-            onVisitHighlightedWord(node: NodeType) {
-              node.properties.className = ['word--highlighted']
-            },
-          },
-        ],
-      ],
-      allowDangerousHtml: true,
-    })
+    const html = await renderMarkdown(context, doc)
 
     return {
       ...doc,
@@ -383,73 +314,7 @@ const cps = defineCollection({
     const discussions = normalizeLinkEntries(doc.Discussions)
     const proposedSolutions = normalizeLinkEntries(doc['Proposed Solutions'])
 
-    // Compile markdown to HTML
-    const html = await compileMarkdown(context, doc, {
-      remarkPlugins: [
-        remarkMath,
-        remarkGfm,
-        remarkComment,
-        remarkRemoveToc,
-        [
-          remarkRelativeLinks,
-          {
-            basePath: `/cps/${dirName.toLowerCase()}`,
-            docType: 'cps',
-            docId: dirName.toLowerCase(),
-          },
-        ],
-        [remarkMermaid, { simple: true }],
-      ],
-      rehypePlugins: [
-        rehypeKatex,
-        rehypeSlug,
-        rehypeUniqueIds,
-        [
-          rehypeAutolinkHeadings,
-          {
-            behavior: 'append',
-            properties: {
-              className: ['subheading-anchor'],
-              ariaLabel: 'Link to section',
-              tabIndex: -1,
-            },
-          },
-        ],
-        [
-          rehypePrettyCode,
-          {
-            keepBackground: false,
-            theme: {
-              dark: 'github-dark',
-              light: 'github-light',
-            },
-            defaultLang: {
-              inline: 'plaintext',
-            },
-            onVisitLine(node: NodeType) {
-              if (node.children.length === 0) {
-                node.children = [{ type: 'text', value: ' ' }]
-              }
-            },
-            onVisitHighlightedLine(node: NodeType) {
-              node.properties.className.push('line--highlighted')
-            },
-            onVisitHighlightedWord(node: NodeType) {
-              node.properties.className = ['word--highlighted']
-            },
-          },
-        ],
-        [
-          rehypeRelativeImages,
-          {
-            docType: 'cps',
-            docId: dirName.toLowerCase(),
-            isAnnexPage: false,
-          },
-        ],
-      ],
-      allowDangerousHtml: true,
-    })
+    const html = await renderMarkdown(context, doc)
 
     return {
       ...doc,
@@ -458,7 +323,7 @@ const cps = defineCollection({
       Discussions: discussions,
       'Proposed Solutions': proposedSolutions,
       Updated: updatedDate(doc, dirName),
-      statusBadgeColor: statusBadgeColor(doc),
+      statusBadgeColor: statusBadgeColor(doc.Status),
       slug: dirName,
       slugAsParams: doc._meta.path,
       html, // Add the compiled HTML
@@ -479,6 +344,7 @@ const cps = defineCollection({
 
 const cpsAnnex = defineCollection({
   name: 'cpsAnnex',
+  parser: annexParser,
   directory: 'content/cps',
   include: '**/*.md',
   exclude: ['**/README.md', 'CPS-*/page.md'],
@@ -487,94 +353,17 @@ const cpsAnnex = defineCollection({
   }),
   transform: async (doc, context) => {
     // Extract directory and file name
+    if (isMovedStub(doc.content)) return context.skip('moved to README')
+
     const dirParts = doc._meta.directory.split('/')
     const cpsDirName = dirParts.find((part) => part.startsWith('CPS-'))
-    const fileName = doc._meta.fileName.replace('.md', '')
 
-    // Handle subdirectory files (e.g., CPD/page.md)
-    // Check if there are more than 2 parts (CPS-XXXX/subdirectory)
     const isSubdirectoryFile = dirParts.length > 1
-    let slug = ''
+    // Path of this file inside its document directory, e.g. 'CPD/page.md'
+    const relativePath = [...dirParts.slice(1), doc._meta.fileName].join('/')
+    const slug = `${cpsDirName}-${annexParam(relativePath)}`
 
-    if (isSubdirectoryFile) {
-      // For subdirectory files, create slug like: CPS-0021-CPD
-      const subdirName = dirParts[dirParts.length - 1]
-      slug = `${cpsDirName}-${subdirName}`
-    } else {
-      // For regular annex files, keep existing behavior
-      slug = `${cpsDirName}-${fileName}`
-    }
-
-    // Compile markdown to HTML
-    const html = await compileMarkdown(context, doc, {
-      remarkPlugins: [
-        remarkMath,
-        remarkGfm,
-        remarkComment,
-        remarkRemoveToc,
-        [
-          remarkRelativeLinks,
-          {
-            basePath: `/cps/${cpsDirName?.toLowerCase()}`,
-            docType: 'cps',
-            docId: cpsDirName?.toLowerCase(),
-          },
-        ],
-        [remarkMermaid, { simple: true }],
-      ],
-      rehypePlugins: [
-        rehypeKatex,
-        rehypeSlug,
-        rehypeUniqueIds,
-        [
-          rehypeAutolinkHeadings,
-          {
-            behavior: 'append',
-            properties: {
-              className: ['subheading-anchor'],
-              ariaLabel: 'Link to section',
-              tabIndex: -1,
-            },
-          },
-        ],
-        [
-          rehypeRelativeImages,
-          {
-            docType: 'cps',
-            docId: cpsDirName?.toLowerCase(),
-            isAnnexPage: isSubdirectoryFile,
-            annexName: isSubdirectoryFile
-              ? dirParts[dirParts.length - 1]
-              : undefined,
-          },
-        ],
-        [
-          rehypePrettyCode,
-          {
-            keepBackground: false,
-            theme: {
-              dark: 'github-dark',
-              light: 'github-light',
-            },
-            defaultLang: {
-              inline: 'plaintext',
-            },
-            onVisitLine(node: NodeType) {
-              if (node.children.length === 0) {
-                node.children = [{ type: 'text', value: ' ' }]
-              }
-            },
-            onVisitHighlightedLine(node: NodeType) {
-              node.properties.className.push('line--highlighted')
-            },
-            onVisitHighlightedWord(node: NodeType) {
-              node.properties.className = ['word--highlighted']
-            },
-          },
-        ],
-      ],
-      allowDangerousHtml: true,
-    })
+    const html = await renderMarkdown(context, doc)
 
     return {
       ...doc,

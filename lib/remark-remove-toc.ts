@@ -1,127 +1,124 @@
 import { visit } from 'unist-util-visit'
 import type { Node, Parent } from 'unist'
 
-interface HeadingNode extends Node {
+interface HeadingNode extends Parent {
   type: 'heading'
   depth: number
-  children: Node[]
 }
 
-interface TextNode extends Node {
-  type: 'text'
+interface ValueNode extends Node {
   value: string
 }
 
-interface InlineCodeNode extends Node {
-  type: 'inlineCode'
-  value: string
+interface LinkNode extends Node {
+  type: 'link'
+  url: string
 }
 
-interface HtmlNode extends Node {
-  type: 'html'
-  value: string
-}
+// Hand-written tables of contents duplicate the site's own outline, so they
+// are dropped. A section counts as a TOC only when its title is exactly a TOC
+// title AND its body is nothing but lists of same-page '#anchor' links: a
+// looser match once deleted real spec sections such as CIP-1694's
+// 'The contents of the constitution' and CIP-0011's 'address_index value'.
+const TOC_TITLES = new Set(['table of contents', 'contents', 'toc'])
 
 export default function remarkRemoveToc() {
   return (tree: Node) => {
-    const nodesToRemove: { node: Node; index: number; parent: Parent }[] = []
-    let tocMode: 'none' | 'heading' | 'html' = 'none'
-    let tocLevel = 0
+    const root = tree as Parent
+    const kept: Node[] = []
+    const children = root.children
 
-    visit(
-      tree,
-      (node: Node, index: number | undefined, parent: Parent | null) => {
-        if (!parent || index === undefined) return
+    for (let i = 0; i < children.length; ) {
+      const node = children[i]
 
-        if (tocMode === 'heading') {
-          if (node.type === 'heading' && (node as HeadingNode).depth <= tocLevel) {
-            tocMode = 'none'
-            tocLevel = 0
-            return
-          }
-
-          nodesToRemove.push({ node, index, parent })
-          return
+      if (node.type === 'heading' && isTocTitle(nodeText(node))) {
+        const depth = (node as HeadingNode).depth
+        let end = i + 1
+        while (
+          end < children.length &&
+          !(
+            children[end].type === 'heading' &&
+            (children[end] as HeadingNode).depth <= depth
+          )
+        ) {
+          end++
         }
-
-        if (tocMode === 'html') {
-          nodesToRemove.push({ node, index, parent })
-
-          if (node.type === 'html' && isTocHtmlClose(node as HtmlNode)) {
-            tocMode = 'none'
-          }
-
-          return
+        if (isTocBody(children.slice(i + 1, end))) {
+          i = end
+          continue
         }
+      }
 
-        if (node.type === 'heading') {
-          const headingText = getHeadingText(node as HeadingNode).toLowerCase()
-
-          if (isTocHeading(headingText)) {
-            tocMode = 'heading'
-            tocLevel = (node as HeadingNode).depth
-            nodesToRemove.push({ node, index, parent })
-          }
-
-          return
+      if (node.type === 'html' && isTocDetailsOpen((node as ValueNode).value)) {
+        let end = i + 1
+        while (end < children.length && !isDetailsClose(children[end])) end++
+        if (end < children.length && isTocBody(children.slice(i + 1, end))) {
+          i = end + 1
+          continue
         }
+      }
 
-        if (node.type === 'html' && isTocHtmlOpen(node as HtmlNode)) {
-          tocMode = 'html'
-          nodesToRemove.push({ node, index, parent })
-        }
-      },
-    )
+      kept.push(node)
+      i++
+    }
 
-    nodesToRemove.reverse().forEach(({ index, parent }) => {
-      parent.children.splice(index, 1)
-    })
+    root.children = kept as Parent['children']
   }
 }
 
-function getHeadingText(node: HeadingNode): string {
-  if (!node.children) return ''
-
-  return node.children
-    .map((child) => {
-      if (child.type === 'text') return (child as TextNode).value
-      if (child.type === 'inlineCode') return (child as InlineCodeNode).value
-      if ('children' in child) return getHeadingText(child as HeadingNode)
-      return ''
-    })
-    .join('')
-    .trim()
-}
-
-function isTocHeading(text: string): boolean {
-  const normalized = text.toLowerCase()
-
-  if (normalized.includes('table of contents')) return true
-  if (normalized.includes('table-of-contents')) return true
-
-  const tokens = normalized
+function isTocTitle(text: string): boolean {
+  const normalized = text
+    .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
-    .split(' ')
-    .filter(Boolean)
-
-  const tocTokens = new Set(['toc', 'contents', 'outline', 'index'])
-
-  return tokens.some((token) => tocTokens.has(token))
+    .trim()
+  return TOC_TITLES.has(normalized)
 }
 
-function isTocHtmlOpen(node: HtmlNode): boolean {
-  const value = node.value.toLowerCase()
+function isTocBody(nodes: Node[]): boolean {
+  const lists = nodes.filter((n) => n.type === 'list')
+  if (lists.length === 0) return false
 
-  if (!value.includes('<details')) return false
-  if (!value.includes('<summary')) return false
+  const onlyListsAndSeparators = nodes.every(
+    (n) =>
+      n.type === 'list' ||
+      n.type === 'thematicBreak' ||
+      (n.type === 'html' &&
+        /^\s*<!--[\s\S]*-->\s*$/.test((n as ValueNode).value)),
+  )
+  if (!onlyListsAndSeparators) return false
 
-  return isTocHeading(normalizeHtmlText(value))
+  const urls: string[] = []
+  for (const list of lists) {
+    visit(list, 'link', (link: LinkNode) => {
+      urls.push(link.url)
+    })
+  }
+  // Tolerate the odd typo in a hand-written TOC (CIP-0140 has '(memory)').
+  const anchors = urls.filter((url) => url.startsWith('#')).length
+  return urls.length > 0 && anchors / urls.length >= 0.8
 }
 
-function isTocHtmlClose(node: HtmlNode): boolean {
-  return node.value.trim().toLowerCase() === '</details>'
+function isTocDetailsOpen(value: string): boolean {
+  const lower = value.toLowerCase()
+  if (!lower.includes('<details') || !lower.includes('<summary')) return false
+  const summary = lower.match(/<summary[^>]*>([\s\S]*?)<\/summary>/)
+  if (!summary) return false
+  return isTocTitle(summary[1].replace(/<[^>]+>/g, ' '))
 }
 
-function normalizeHtmlText(value: string): string {
-  return value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+function isDetailsClose(node: Node): boolean {
+  return (
+    node.type === 'html' &&
+    (node as ValueNode).value.trim().toLowerCase() === '</details>'
+  )
+}
+
+function nodeText(node: Node): string {
+  if ('value' in node && typeof (node as ValueNode).value === 'string') {
+    return (node as ValueNode).value
+  }
+  if ('children' in node) {
+    return (node as Parent).children.map(nodeText).join('')
+  }
+  return ''
 }

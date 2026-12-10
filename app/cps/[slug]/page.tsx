@@ -1,68 +1,61 @@
 import { allCps } from 'content-collections'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect, redirect } from 'next/navigation'
 import Markdown from '@/components/markdown'
-import { JSDOM } from 'jsdom'
-import { TableOfContents } from '@/components/table-of-contents'
+import {
+  MobileTableOfContents,
+  TableOfContents,
+} from '@/components/table-of-contents'
 import { OpenButton } from '@/components/open-button'
 import { DocumentMetadata } from '@/components/document-metadata'
+import { DocumentHistory } from '@/components/document-history'
+import { ReferencedBy } from '@/components/referenced-by'
+import { OpenChanges } from '@/components/open-changes'
+import { findCandidate } from '@/lib/proposals'
+import { canonicalDocSlug } from '@/lib/doc-slug'
+import { abstractSummary, documentMetadata } from '@/lib/doc-metadata'
 
 export async function generateStaticParams() {
   return allCps.map((cps) => ({ slug: cps.slug }))
 }
 
-// Removing repetitive $...$ katex spans
-function removeAriaHiddenSpans(html: any) {
-  const dom = new JSDOM(html)
-  const document = dom.window.document
-
-  const spans = document.querySelectorAll('span[aria-hidden="true"]')
-  spans.forEach((span: any) => {
-    span.classList.add('hidden')
-  })
-
-  return document.body.innerHTML
-}
-
-function getCpsFromParams(slug: any) {
-  slug = `CPS-${slug.split('-')[1].padStart(4, '0')}`
-
-  const cps = allCps.find((cps) => cps.slug === slug)
-
+// Any spelling of the ID (cip-30, CIP30, 30) redirects to /cps/CPS-0030;
+// anything unparseable is a 404 rather than a crash.
+function getCpsFromParams(slug: string) {
+  const canonical = canonicalDocSlug('CPS', slug)
+  const cps = canonical && allCps.find((cps) => cps.slug === canonical)
   if (!cps) {
+    // A number tentatively given to a proposal still in review
+    const candidate = canonical && findCandidate(canonical)
+    if (candidate) redirect(candidate.url)
     notFound()
   }
-
+  if (slug !== cps.slug) permanentRedirect(`/cps/${cps.slug}`)
   return cps
 }
 
-export async function generateMetadata(props: any) {
-  const params = await props.params
-  const cps = await getCpsFromParams(params.slug)
-
-  if (!cps) {
-    return notFound()
-  }
-
-  return {
-    title: `${params.slug} | ${cps.Title}`,
-    openGraph: {
-      title: `${params.slug} | ${cps.Title}`,
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: `${params.slug} | ${cps.Title}`,
-      creator: '@Cardano_CF',
-    },
-  }
-}
-
-export default async function Cps(props: any) {
+export async function generateMetadata(props: {
+  params: Promise<{ slug: string }>
+}) {
   const params = await props.params
   const cps = getCpsFromParams(params.slug)
 
-  const cleanedHtml = cps.html ? removeAriaHiddenSpans(cps.html) : ''
+  return documentMetadata({
+    title: `${cps.slug} | ${cps.Title}`,
+    path: `/cps/${cps.slug}`,
+    markdownPath: `/cps/${cps.slug}.md`,
+    description: abstractSummary(cps.content),
+  })
+}
+
+export default async function Cps(props: {
+  params: Promise<{ slug: string }>
+}) {
+  const params = await props.params
+  const cps = getCpsFromParams(params.slug)
+
+  const cleanedHtml = cps.html ?? ''
   const githubUrl = `https://github.com/cardano-foundation/CIPs/blob/master/${cps.slug}`
-  const siteUrl = `https://cips.cardano.org/cps/${params.slug}`
+  const siteUrl = `https://cips.cardano.org/cps/${cps.slug}`
 
   return (
     <div className="flex w-full max-w-7xl min-w-0 justify-center pt-16 pb-8">
@@ -94,11 +87,18 @@ export default async function Cps(props: any) {
                 </div>
 
                 <DocumentMetadata document={cps} type="CPS" />
+
+                <OpenChanges id={cps.slug} />
               </header>
+
+              <MobileTableOfContents />
 
               <div className="typography min-w-0 overflow-x-auto break-words">
                 <Markdown content={cleanedHtml} />
               </div>
+
+              <ReferencedBy id={cps.slug} />
+              <DocumentHistory dirName={cps.slug} />
             </article>
           </div>
 

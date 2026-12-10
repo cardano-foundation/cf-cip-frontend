@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "node scripts/fetchMainBranch.mjs && node scripts/fetchPullRequests.mjs && node scripts/createAuthorsArray.mjs && node scripts/fetchGithubContributors.mjs && node scripts/fetchGithubLabels.mjs && node scripts/fetchGithubData.mjs && node scripts/fetchLastUpdated.mjs && next build",
-    "build-no-fetch": "next build",
+    "build": "node scripts/fetchMainBranch.mjs && node scripts/createAuthorsArray.mjs && node scripts/fetchGithubContributors.mjs && node scripts/fetchLastUpdated.mjs && node scripts/fetchProposals.mjs && node scripts/copySpecFiles.mjs && next build && node --no-warnings scripts/checkContent.mjs",
+    "build-no-fetch": "node scripts/copySpecFiles.mjs && next build && node --no-warnings scripts/checkContent.mjs",
     "start": "next start",
     "lint": "next lint"
   },

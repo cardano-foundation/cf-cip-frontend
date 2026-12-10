@@ -24,7 +24,7 @@ import {
   ArrowBigUp,
   Settings,
 } from 'lucide-react'
-import { allCips, allCps } from 'content-collections'
+import { useDocIndex, useSearchIndex } from '@/components/doc-index-provider'
 
 import { cn } from '@/lib/utils'
 import {
@@ -53,6 +53,7 @@ type Item = {
   url: string
   type: 'CIP' | 'CPS' | 'Page' | 'Contribute' | 'Other'
   content?: string
+  authors?: string[]
 }
 
 interface CommandPaletteProps {
@@ -125,13 +126,19 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
   const memoizedRecentItems = useMemo(() => recentItems, [recentItems])
 
+  const docs = useDocIndex()
+  // Full text arrives the first time the palette opens
+  const searchIndex = useSearchIndex(open)
+
   const { categories, statuses } = useMemo(
-    () => getFilterOptions(getAllSearchableItems()),
-    [],
+    () => getFilterOptions(getAllSearchableItems(docs)),
+    [docs],
   )
 
-  const sortedCips = [...allCips].sort((a, b) => a.CIP - b.CIP)
-  const sortedCps = [...allCps].sort((a, b) => a.CPS - b.CPS)
+  const docsById = useMemo(
+    () => new Map(docs.map((doc) => [doc.id, doc])),
+    [docs],
+  )
 
   const allItems: Item[] = useMemo(
     () => [
@@ -139,6 +146,18 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         id: 'page-about',
         title: 'About',
         url: '/',
+        type: 'Page' as const,
+      },
+      {
+        id: 'page-proposals',
+        title: 'Proposals under review',
+        url: '/proposals',
+        type: 'Page' as const,
+      },
+      {
+        id: 'page-changes',
+        title: 'Recent changes',
+        url: '/changes',
         type: 'Page' as const,
       },
       {
@@ -166,22 +185,16 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         url: '#',
         type: 'Other' as const,
       },
-      ...sortedCips.map((cip) => ({
-        id: `CIP-${cip.CIP}`,
-        title: cip.Title,
-        url: `/cip/${cip.slug}`,
-        type: 'CIP' as const,
-        content: cip.content || '',
-      })),
-      ...sortedCps.map((cps) => ({
-        id: `CPS-${cps.CPS}`,
-        title: cps.Title,
-        url: `/cps/${cps.slug}`,
-        type: 'CPS' as const,
-        content: cps.content || '',
+      ...docs.map((doc) => ({
+        id: doc.id,
+        title: doc.title,
+        url: doc.url,
+        type: doc.type,
+        content: searchIndex?.[doc.url]?.content ?? '',
+        authors: searchIndex?.[doc.url]?.authors ?? [],
       })),
     ],
-    [sortedCips, sortedCps, theme],
+    [docs, searchIndex, theme],
   )
 
   const filtered = useMemo(() => {
@@ -196,28 +209,20 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         return selectedCategories.length === 0 && selectedStatuses.length === 0
       }
 
-      const originalData =
-        item.type === 'CIP'
-          ? allCips.find((cip) => `CIP-${cip.CIP}` === item.id)
-          : allCps.find((cps) => `CPS-${cps.CPS}` === item.id)
+      const doc = docsById.get(item.id)
 
-      if (!originalData) return false
+      if (!doc) return false
 
       if (selectedCategories.length > 0) {
-        if (
-          !originalData.Category ||
-          !selectedCategories.includes(originalData.Category)
-        ) {
+        if (!doc.category || !selectedCategories.includes(doc.category)) {
           return false
         }
       }
 
       if (selectedStatuses.length > 0) {
-        // Match the base-status normalization used by getAllSearchableItems,
-        // which produces the filter options ('Inactive (reason)' -> 'inactive')
-        const status = originalData.Status?.split(' ')[0].toLowerCase()
-
-        if (!status || !selectedStatuses.includes(status)) {
+        // doc.status is already the base status used by the filter options
+        // ('Inactive (reason)' -> 'inactive')
+        if (!doc.status || !selectedStatuses.includes(doc.status)) {
           return false
         }
       }
@@ -262,7 +267,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           status: '',
           category: '',
           statusBadgeColor: '',
-          authors: [] as string[],
+          authors: item.authors ?? [],
           implementors: [] as string[],
           created: '',
         }
@@ -275,6 +280,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     return searchResults
   }, [
     allItems,
+    docsById,
     search,
     memoizedRecentItems,
     selectedCategories,

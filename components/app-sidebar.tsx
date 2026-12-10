@@ -4,15 +4,18 @@ import {
   Search as SearchIcon,
   Command,
   Info,
+  GitPullRequest,
+  History,
   Users,
   ArrowDownWideNarrow,
   ArrowDown,
   ArrowUp,
   Check,
 } from 'lucide-react'
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
-import { allCips, allCps } from 'content-collections'
+import { usePathname } from 'next/navigation'
+import { useDocIndex } from '@/components/doc-index-provider'
 import socialsData from '@/data/socials.json'
 
 import Logo from '@/components/logo'
@@ -96,24 +99,6 @@ const compareItems =
     )
   }
 
-const cipItems: Item[] = allCips.map((cip) => ({
-  id: `CIP-${cip.CIP}`,
-  title: cip.Title,
-  url: `/cip/${cip.slug}`,
-  number: cip.CIP,
-  created: cip.Created,
-  updated: cip.Updated,
-}))
-
-const cpsItems: Item[] = allCps.map((cps) => ({
-  id: `CPS-${cps.CPS}`,
-  title: cps.Title,
-  url: `/cps/${cps.slug}`,
-  number: cps.CPS,
-  created: cps.Created,
-  updated: cps.Updated,
-}))
-
 // Each item's position under every sort, exposed as --sort-<order>-<direction>
 // so globals.css can order the list before hydration (see lib/sidebar-sort.ts)
 const sortPositions = (items: Item[]) => {
@@ -128,9 +113,6 @@ const sortPositions = (items: Item[]) => {
   }
   return positions as Record<string, CSSProperties>
 }
-
-const cipPositions = sortPositions(cipItems)
-const cpsPositions = sortPositions(cpsItems)
 
 export function AppSidebar() {
   const {
@@ -147,8 +129,50 @@ export function AppSidebar() {
   const { open, setOpen } = useCommandPalette()
   const [sortOpen, setSortOpen] = useState(false)
 
-  const items: Item[] = type === 'CIP' ? cipItems : cpsItems
-  const positions = type === 'CIP' ? cipPositions : cpsPositions
+  // The document being viewed ('/cip/CIP-0030', also on its annex pages)
+  const pathname = usePathname()
+  const current = pathname.match(/^\/(cip|cps)\/((?:CIP|CPS)-\d{4})(?:\/|$)/)
+  const activeUrl = current ? `/${current[1]}/${current[2]}` : null
+  const activeType = current
+    ? (current[1].toUpperCase() as 'CIP' | 'CPS')
+    : null
+
+  // Show the list the current document belongs to when navigating to it
+  useEffect(() => {
+    if (activeType) setType(activeType)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeType])
+
+  // Keep the current document's entry visible in the list
+  useEffect(() => {
+    if (!activeUrl) return
+    document
+      .querySelector('[data-sidebar="content"] [data-active="true"]')
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [activeUrl, type])
+
+  const docs = useDocIndex()
+  const lists = useMemo(() => {
+    const toItems = (docType: 'CIP' | 'CPS'): Item[] =>
+      docs
+        .filter((doc) => doc.type === docType)
+        .map(({ id, title, url, number, created, updated }) => ({
+          id,
+          title,
+          url,
+          number,
+          created,
+          updated,
+        }))
+    const cip = toItems('CIP')
+    const cps = toItems('CPS')
+    return {
+      CIP: { items: cip, positions: sortPositions(cip) },
+      CPS: { items: cps, positions: sortPositions(cps) },
+    }
+  }, [docs])
+
+  const { items, positions } = lists[type]
   const filtered = useMemo(() => {
     const q = query.toLowerCase().trim()
     const matches = q
@@ -269,9 +293,15 @@ export function AppSidebar() {
                     >
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <SidebarMenuButton asChild>
+                          <SidebarMenuButton
+                            asChild
+                            isActive={item.url === activeUrl}
+                          >
                             <Link
                               href={item.url}
+                              aria-current={
+                                item.url === activeUrl ? 'page' : undefined
+                              }
                               className="grid w-full min-w-0 grid-cols-[auto_1fr] items-center gap-2"
                             >
                               <span className="font-mono text-xs opacity-70">
@@ -310,6 +340,28 @@ export function AppSidebar() {
                   <Link href="/" className="flex min-w-0 items-center gap-2">
                     <Info className="size-4 shrink-0 opacity-70" />
                     <span className="truncate">About</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild>
+                  <Link
+                    href="/proposals"
+                    className="flex min-w-0 items-center gap-2"
+                  >
+                    <GitPullRequest className="size-4 shrink-0 opacity-70" />
+                    <span className="truncate">Proposals under review</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild>
+                  <Link
+                    href="/changes"
+                    className="flex min-w-0 items-center gap-2"
+                  >
+                    <History className="size-4 shrink-0 opacity-70" />
+                    <span className="truncate">Recent changes</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

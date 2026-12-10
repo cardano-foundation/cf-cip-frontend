@@ -7,6 +7,7 @@ import {
   useState,
   ReactNode,
 } from 'react'
+import { usePathname } from 'next/navigation'
 
 import {
   DIRECTION_STORAGE_KEY,
@@ -60,7 +61,12 @@ export function useSidebarState() {
 
 export function SidebarStateProvider({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState('')
-  const [type, setType] = useState<'CIP' | 'CPS'>('CIP')
+  // Start on the list of the page being rendered, so CPS pages are not
+  // server-rendered with the CIP list
+  const pathname = usePathname()
+  const [type, setType] = useState<'CIP' | 'CPS'>(() =>
+    pathname?.startsWith('/cps/') ? 'CPS' : 'CIP',
+  )
   const [sort, setSortState] = useState<SortOrder>('number')
   const [direction, setDirectionState] = useState<SortDirection>('asc')
   const [restored, setRestored] = useState(false)

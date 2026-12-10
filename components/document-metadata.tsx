@@ -16,10 +16,13 @@ import {
   ClockIcon,
   FlagIcon,
   FolderIcon,
+  InfoIcon,
   LightbulbIcon,
   TargetIcon,
 } from 'lucide-react'
 import type { LinkEntry } from '@/lib/link-entries'
+import { statusInfo, statusParts } from '@/lib/status'
+import { contactHref, isEmailHref } from '@/lib/contact'
 
 // Fallback chip text for link entries without an authored label
 function deriveLinkLabel(url: string): string {
@@ -115,10 +118,12 @@ function LinkChips({
 
 function parseAuthors(authors: string[]) {
   return authors.map((author) => {
-    const [name, email] = author.split('<')
+    const [name, contact] = author.split('<')
+    const value = contact ? contact.replace('>', '').trim() : null
     return {
       name: name.trim(),
-      email: email ? email.replace('>', '').trim() : null,
+      contact: value,
+      href: contactHref(value),
     }
   })
 }
@@ -168,12 +173,12 @@ function parseImplementors(implementors: (string | Record<string, string>)[]) {
       const name = match[1].trim()
       const contact = match[2].trim()
 
-      const isEmail = contact.includes('@') && !contact.startsWith('http')
+      const url = contactHref(contact)
 
       return {
         name,
-        url: isEmail ? `mailto:${contact}` : contact,
-        isEmail,
+        url,
+        isEmail: isEmailHref(url),
       }
     }
 
@@ -221,6 +226,8 @@ export function DocumentMetadata({
   document,
   type = 'CIP',
 }: DocumentMetadataProps) {
+  const status = statusInfo(document.Status, type)
+
   return (
     <div className="bg-card/50 space-y-6 rounded-xl border p-6">
       <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
@@ -230,8 +237,41 @@ export function DocumentMetadata({
             <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
               Status
             </div>
-            <div className="text-foreground text-sm font-medium">
-              {document.Status}
+            <div className="text-foreground flex items-center gap-1.5 text-sm font-medium">
+              <span>
+                {statusParts(document.Status).map((part, index) =>
+                  part.href ? (
+                    <Link
+                      key={index}
+                      href={part.href}
+                      className="underline underline-offset-2"
+                    >
+                      {part.text}
+                    </Link>
+                  ) : (
+                    <Fragment key={index}>{part.text}</Fragment>
+                  ),
+                )}
+              </span>
+              {status && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Link
+                      href={status.href}
+                      aria-label={`${status.description} About statuses`}
+                      className="text-muted-foreground hover:text-foreground shrink-0 transition-colors"
+                    >
+                      <InfoIcon className="h-3.5 w-3.5" />
+                    </Link>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-64">
+                    <p>{status.description}</p>
+                    <p className="text-xs opacity-80">
+                      Click for more about statuses
+                    </p>
+                  </TooltipContent>
+                </Tooltip>
+              )}
             </div>
           </div>
         </div>
@@ -335,9 +375,9 @@ export function DocumentMetadata({
               {parseAuthors(document.Authors).map((author, index) => (
                 <Tooltip key={index}>
                   <TooltipTrigger asChild>
-                    {author.email ? (
+                    {author.href ? (
                       <Link
-                        href={`mailto:${author.email}`}
+                        href={author.href}
                         className="bg-secondary/60 hover:bg-secondary/80 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
                       >
                         {author.name}
@@ -350,8 +390,8 @@ export function DocumentMetadata({
                   </TooltipTrigger>
                   <TooltipContent>
                     <p>Contact {author.name}</p>
-                    {author.email && (
-                      <p className="text-xs opacity-80">{author.email}</p>
+                    {author.contact && (
+                      <p className="text-xs opacity-80">{author.contact}</p>
                     )}
                   </TooltipContent>
                 </Tooltip>

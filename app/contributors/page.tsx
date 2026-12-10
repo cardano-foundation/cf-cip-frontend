@@ -1,6 +1,7 @@
 import Contributors from '@/data/contributors.json'
 import Authors from '@/data/authors.json'
 import Link from 'next/link'
+import { contactHref } from '@/lib/contact'
 import { Button } from '@/components/ui/button'
 import {
   UserIcon,
@@ -113,7 +114,7 @@ export default function ContributorsPage() {
                 <Tooltip key={index}>
                   <TooltipTrigger asChild>
                     <Link
-                      href={`mailto:${person.email}`}
+                      href={contactHref(person.email) ?? '#'}
                       className="hover:text-primary hover:bg-muted/20 -mx-1.5 -my-0.5 rounded-md px-1.5 py-0.5 text-sm underline-offset-4 transition-all hover:underline"
                     >
                       {person.name}

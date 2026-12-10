@@ -8,6 +8,7 @@ import {
 import {
   ExternalLinkIcon,
   ChevronDownIcon,
+  FileTextIcon,
   GithubIcon,
   Sparkles,
 } from 'lucide-react'
@@ -86,6 +87,13 @@ export function OpenButton({
   type = 'CIP',
   className,
 }: OpenButtonProps) {
+  // Raw markdown (/cip/CIP-0030.md) is far smaller and cleaner for an LLM to
+  // read than the rendered page.
+  const markdownUrl = `${siteUrl}.md`
+  const prompt = encodeURIComponent(
+    `Read ${markdownUrl}, I want to ask questions about it.`,
+  )
+
   return (
     <div className={className}>
       <Popover>
@@ -122,7 +130,17 @@ export function OpenButton({
               <ExternalLinkIcon className="text-muted-foreground group-hover:text-foreground h-3 w-3 transition-colors" />
             </Link>
             <Link
-              href={`https://chatgpt.com/?hints=search&q=${encodeURIComponent(`Read ${siteUrl}, I want to ask questions about it.`)}`}
+              href={markdownUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group hover:bg-accent/80 flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-all"
+            >
+              <FileTextIcon className="text-foreground h-4 w-4" />
+              <span className="flex-1">View as Markdown</span>
+              <ExternalLinkIcon className="text-muted-foreground group-hover:text-foreground h-3 w-3 transition-colors" />
+            </Link>
+            <Link
+              href={`https://chatgpt.com/?hints=search&q=${prompt}`}
               target="_blank"
               rel="noopener noreferrer"
               className="group flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-all hover:bg-green-500/10"
@@ -132,7 +150,7 @@ export function OpenButton({
               <ExternalLinkIcon className="text-muted-foreground group-hover:text-foreground h-3 w-3 transition-colors" />
             </Link>
             <Link
-              href={`https://claude.ai/new?q=${encodeURIComponent(`Read ${siteUrl}, I want to ask questions about it.`)}`}
+              href={`https://claude.ai/new?q=${prompt}`}
               target="_blank"
               rel="noopener noreferrer"
               className="group flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-all hover:bg-orange-500/10"
@@ -142,7 +160,7 @@ export function OpenButton({
               <ExternalLinkIcon className="text-muted-foreground group-hover:text-foreground h-3 w-3 transition-colors" />
             </Link>
             <Link
-              href={`https://t3.chat/new?q=${encodeURIComponent(`Read ${siteUrl}, I want to ask questions about it.`)}`}
+              href={`https://t3.chat/new?q=${prompt}`}
               target="_blank"
               rel="noopener noreferrer"
               className="group flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-all hover:bg-purple-500/10"
