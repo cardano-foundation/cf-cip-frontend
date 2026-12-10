@@ -9,6 +9,7 @@ import { CommandPaletteProvider } from '@/components/command-palette'
 import { sortInitScript } from '@/lib/sidebar-sort'
 import { DocIndexProvider } from '@/components/doc-index-provider'
 import { getDocIndex } from '@/lib/doc-index'
+import { getBuildInfo } from '@/lib/build-info'
 
 // cardano.org typeface: Chivo (variable, with italic) for all text, Chivo Mono
 // for code. The stacks with per-glyph fallbacks are --site-font-sans and
@@ -121,7 +122,7 @@ export default function RootLayout({
                   >
                     Skip to content
                   </a>
-                  <AppSidebar />
+                  <AppSidebar build={getBuildInfo()} />
                   <main
                     id="main"
                     tabIndex={-1}

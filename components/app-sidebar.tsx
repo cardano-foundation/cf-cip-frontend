@@ -19,6 +19,7 @@ import { useDocIndex } from '@/components/doc-index-provider'
 import socialsData from '@/data/socials.json'
 
 import Logo from '@/components/logo'
+import type { BuildInfo } from '@/lib/build-info'
 import { cn } from '@/lib/utils'
 import { StatusPill } from '@/components/status-pill'
 import { statusLabel } from '@/lib/status'
@@ -145,7 +146,7 @@ const sortPositions = (items: Item[]) => {
   return positions as Record<string, CSSProperties>
 }
 
-export function AppSidebar() {
+export function AppSidebar({ build }: { build: BuildInfo | null }) {
   const { query, type, setType, sort, setSort, direction, setDirection } =
     useSidebarState()
   const { open, setOpen } = useCommandPalette()
@@ -502,9 +503,25 @@ export function AppSidebar() {
             </div>
             <ModeToggle />
           </div>
-          <p className="px-1 text-body-xs text-muted-foreground">
-            © {new Date().getFullYear()} Cardano Foundation
-          </p>
+          <div className="px-1 text-body-xs text-muted-foreground">
+            <p>© {new Date().getFullYear()} Cardano Foundation</p>
+            {/* Which CIPs commit the site was built from, so anyone can
+                tell whether a merge is live yet */}
+            {build && (
+              <p className="mt-0.5">
+                Built from CIPs{' '}
+                <a
+                  href={build.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-mono underline-offset-2 hover:text-foreground hover:underline"
+                >
+                  {build.sha}
+                </a>{' '}
+                · {build.label}
+              </p>
+            )}
+          </div>
         </SidebarFooter>
       </Sidebar>
     </>
