@@ -1,38 +1,49 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import * as React from 'react'
 import { Moon, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
-import { Button } from '@/components/ui/button'
 
-export function ModeToggle() {
-  const [mounted, setMounted] = useState(false)
-  const { setTheme, theme } = useTheme()
+import { SidebarIconButton } from '@/components/ui/sidebar'
 
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+// Two-state theme toggle in the cardano.org navbar icon-button style: moon in
+// Light, sun in Dark. The glyph is swapped with CSS (data-theme), so it is
+// right on first paint without waiting for mount.
+//
+// A toggle button: the name describes the setting ("Dark mode") and
+// aria-pressed carries its state. The state is only known after mount
+// (resolvedTheme), so aria-pressed is omitted until then to keep the server
+// and client markup identical.
+export function ModeToggle({ className }: { className?: string }) {
+  const { resolvedTheme, setTheme } = useTheme()
+  const [mounted, setMounted] = React.useState(false)
+  React.useEffect(() => setMounted(true), [])
+  const isDark = mounted ? resolvedTheme === 'dark' : undefined
 
-  if (!mounted) {
-    return (
-      <Button variant="ghost" size="icon" aria-label="Toggle theme">
-        <div className="size-4" />
-      </Button>
-    )
+  const toggle = () => {
+    // resolvedTheme is undefined until mount; the attribute is already set
+    const current =
+      resolvedTheme ?? document.documentElement.getAttribute('data-theme')
+    setTheme(current === 'dark' ? 'light' : 'dark')
   }
 
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label="Toggle theme"
-      onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+    <SidebarIconButton
+      type="button"
+      aria-label="Dark mode"
+      aria-pressed={isDark}
+      title={
+        isDark === undefined
+          ? undefined
+          : isDark
+            ? 'Switch to light mode'
+            : 'Switch to dark mode'
+      }
+      className={className}
+      onClick={toggle}
     >
-      {theme === 'dark' ? (
-        <Sun className="size-4" />
-      ) : (
-        <Moon className="size-4" />
-      )}
-    </Button>
+      <Moon aria-hidden="true" className="dark:hidden" />
+      <Sun aria-hidden="true" className="hidden dark:block" />
+    </SidebarIconButton>
   )
 }

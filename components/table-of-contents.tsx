@@ -1,9 +1,15 @@
 'use client'
 
-import { useEffect, useState, useRef } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useRef,
+  type CSSProperties,
+} from 'react'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ChevronRightIcon, BookOpenIcon } from 'lucide-react'
+import { ChevronDownIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface HeadingData {
@@ -16,13 +22,39 @@ interface TableOfContentsProps {
   className?: string
 }
 
+// Indent per heading depth: --site-space-xs, plus one --site-space-sm step
+// per level below the shallowest heading listed.
+function indent(level: number, minLevel: number): CSSProperties {
+  const depth = Math.max(0, level - minLevel)
+  return {
+    paddingLeft: `calc(var(--site-space-xs) + var(--site-space-sm) * ${depth})`,
+  }
+}
+
+// Move focus to a heading after in-page navigation, for screen readers that do
+// not follow the focus-navigation starting point a fragment link sets.
+// Headings are not focusable, so give it tabindex -1 first. preventScroll
+// leaves the (smooth) fragment scroll alone.
+function focusHeading(id: string) {
+  const element = document.getElementById(id)
+  if (!element) return
+  if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '-1')
+  element.focus({ preventScroll: true })
+}
+
+// Desktop "On this page" list, shown in the sticky aside (xl and up). Flat
+// per the DS: no card. Links sit on a 1px border track; the active link gets
+// primary 600 text and a 2px accent rule over the track.
 export function TableOfContents({ className }: TableOfContentsProps) {
   const [headings, setHeadings] = useState<HeadingData[]>([])
   const [activeId, setActiveId] = useState<string>('')
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [readingProgress, setReadingProgress] = useState(0)
-  const activeElementRef = useRef<HTMLButtonElement>(null)
+  const activeElementRef = useRef<HTMLAnchorElement>(null)
   const scrollAreaRef = useRef<HTMLDivElement>(null)
+  // While a TOC click scrolls to its target, the observer must not override
+  // the clicked heading. Holds the function that ends that window, if open.
+  const suppressRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     const headingElements = document.querySelectorAll('h1, h2, h3, h4, h5, h6')
@@ -41,39 +73,76 @@ export function TableOfContents({ className }: TableOfContentsProps) {
     setHeadings(headingData)
   }, [])
 
+  const activate = useCallback(
+    (id: string) => {
+      const index = headings.findIndex((h) => h.id === id)
+      if (index === -1) return
+      setActiveId(id)
+      setReadingProgress(Math.round(((index + 1) / headings.length) * 100))
+    },
+    [headings],
+  )
+
   useEffect(() => {
+    if (headings.length === 0) return
+
+    const elements = headings
+      .map(({ id }) => document.getElementById(id))
+      .filter((element): element is HTMLElement => element !== null)
+    if (elements.length === 0) return
+
+    // Top edge of the band: just above where a heading lands after a TOC
+    // click or #hash load, i.e. its scroll-margin-top (content.css). Read it
+    // from a content heading; ones outside .typography have no margin.
+    const reference =
+      elements.find((element) => element.closest('.typography')) ?? elements[0]
+    const scrollMarginTop =
+      parseFloat(getComputedStyle(reference).scrollMarginTop) || 0
+    const bandTop = Math.max(0, scrollMarginTop - 8)
+
+    // Headings currently inside the band. Several can enter in one batch
+    // (the first callback reports every heading), so the active one is the
+    // topmost in document order, not the last one reported.
+    const visible = new Set<string>()
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setActiveId(entry.target.id)
-
-            const currentIndex = headings.findIndex(
-              (h) => h.id === entry.target.id,
-            )
-            if (currentIndex !== -1) {
-              const progress = ((currentIndex + 1) / headings.length) * 100
-              setReadingProgress(Math.round(progress))
-            }
-          }
+          if (entry.isIntersecting) visible.add(entry.target.id)
+          else visible.delete(entry.target.id)
         })
+
+        if (suppressRef.current) return
+
+        const topmost = headings.find(({ id }) => visible.has(id))
+        if (topmost) {
+          activate(topmost.id)
+          return
+        }
+
+        // Nothing in the band: inside a long section. The active heading is
+        // the last one above the band, which also covers scrolling back up
+        // into the previous section. None above it (top of the page): keep
+        // the current state.
+        let above: HTMLElement | undefined
+        for (const element of elements) {
+          if (element.getBoundingClientRect().top < bandTop) above = element
+          else break
+        }
+        if (above) activate(above.id)
       },
       {
-        rootMargin: '-100px 0px -80% 0px',
+        rootMargin: `-${bandTop}px 0px -70% 0px`,
       },
     )
 
-    headings.forEach(({ id }) => {
-      const element = document.getElementById(id)
-      if (element) {
-        observer.observe(element)
-      }
-    })
+    elements.forEach((element) => observer.observe(element))
 
     return () => {
       observer.disconnect()
+      suppressRef.current?.()
     }
-  }, [headings])
+  }, [headings, activate])
 
   useEffect(() => {
     if (
@@ -83,8 +152,9 @@ export function TableOfContents({ className }: TableOfContentsProps) {
       !isCollapsed
     ) {
       const activeElement = activeElementRef.current
+      // Radix viewport, or the native one on touch-primary devices
       const scrollContainer = scrollAreaRef.current.querySelector(
-        '[data-radix-scroll-area-viewport]',
+        '[data-slot="scroll-area-viewport"]',
       )
 
       if (scrollContainer) {
@@ -95,14 +165,14 @@ export function TableOfContents({ className }: TableOfContentsProps) {
         const isBelow = elementRect.bottom > containerRect.bottom
 
         if (isAbove || isBelow) {
-          const elementTop = activeElement.offsetTop
+          const elementTop =
+            elementRect.top - containerRect.top + scrollContainer.scrollTop
           const containerHeight = scrollContainer.clientHeight
           const elementHeight = activeElement.offsetHeight
           const scrollTop = elementTop - containerHeight / 2 + elementHeight / 2
 
           scrollContainer.scrollTo({
             top: Math.max(0, scrollTop),
-            behavior: 'smooth',
           })
         }
       }
@@ -113,99 +183,123 @@ export function TableOfContents({ className }: TableOfContentsProps) {
     return null
   }
 
-  const scrollToHeading = (id: string) => {
-    const element = document.getElementById(id)
-    if (element) {
-      const yOffset = -100
-      const y =
-        element.getBoundingClientRect().top + window.pageYOffset + yOffset
-      window.scrollTo({ top: y, behavior: 'smooth' })
+  const minLevel = Math.min(...headings.map((heading) => heading.level))
 
-      const { pathname, search } = window.location
-      window.history.replaceState(null, '', `${pathname}${search}#${id}`)
+  // The link's default action does the navigation: it lands on the heading's
+  // scroll-margin-top, smooth via html's scroll-behavior (instant under
+  // reduced motion), sets the hash and moves the focus-navigation starting
+  // point into the section. This only highlights the target straight away and
+  // holds the observer off until the scroll settles, so a heading above a
+  // target near the page bottom (which cannot reach the top) does not win.
+  const handleNavigate = (id: string) => {
+    suppressRef.current?.()
+    activate(id)
+
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    const release = () => {
+      window.removeEventListener('scrollend', release)
+      clearTimeout(timeout)
+      if (suppressRef.current === release) suppressRef.current = null
     }
+    suppressRef.current = release
+    // scrollend fires once the smooth scroll ends. The timeout covers
+    // browsers without it and clicks that do not scroll at all.
+    window.addEventListener('scrollend', release, { once: true })
+    timeout = setTimeout(release, 1000)
+
+    // Focus once the fragment navigation has run (after this handler).
+    setTimeout(() => focusHeading(id), 0)
   }
 
   return (
-    <div
-      className={cn(
-        'bg-card/50 border-border/50 sticky top-24 min-w-0 overflow-hidden rounded-xl border backdrop-blur-sm',
-        className,
-      )}
-    >
-      <div className="border-border/50 border-b p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
-            <BookOpenIcon className="h-4 w-4" />
-            <span>Table of Contents</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-muted-foreground font-mono text-xs">
-              {readingProgress}%
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setIsCollapsed(!isCollapsed)}
-              aria-label={
-                isCollapsed
-                  ? 'Expand table of contents'
-                  : 'Collapse table of contents'
-              }
-              aria-expanded={!isCollapsed}
-              className="hover:bg-accent/50 h-6 w-6 p-0"
-            >
-              <ChevronRightIcon
-                className={cn(
-                  'h-3 w-3 transition-transform duration-200',
-                  !isCollapsed && 'rotate-90',
-                )}
-              />
-            </Button>
-          </div>
-        </div>
-
-        <div className="bg-muted/50 h-1.5 w-full overflow-hidden rounded-full">
-          <div
-            className="bg-primary h-full rounded-full transition-all duration-300 ease-out"
-            style={{ width: `${readingProgress}%` }}
-          />
+    <div className={cn('min-w-0 space-y-3', className)}>
+      <div className="flex items-center justify-between gap-2">
+        <p
+          id="toc-title"
+          className="text-body-sm font-normal eyebrow text-muted-foreground"
+        >
+          On this page
+        </p>
+        <div className="flex items-center gap-1">
+          <span
+            aria-hidden="true"
+            className="font-mono text-body-xs text-muted-foreground tabular-nums"
+          >
+            {readingProgress}%
+          </span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            aria-label={
+              isCollapsed
+                ? 'Expand table of contents'
+                : 'Collapse table of contents'
+            }
+            aria-expanded={!isCollapsed}
+            // The chevron already shows the state; keep the ghost button's
+            // rest / hover / press fills instead of its expanded fill.
+            className="text-muted-foreground"
+          >
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={cn(
+                'transition-transform duration-(--site-duration-base) ease-site',
+                isCollapsed && '-rotate-90',
+              )}
+            />
+          </Button>
         </div>
       </div>
 
+      {/* DS Progress / Segment: 6px pill, primary fill on a weak tint */}
+      <div
+        role="progressbar"
+        aria-label="Reading progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={readingProgress}
+        className="h-1.5 w-full overflow-hidden rounded-full bg-tint-weak"
+      >
+        <div
+          className="h-full rounded-full bg-ring transition-[width] duration-(--site-duration-slow) ease-site"
+          style={{ width: `${readingProgress}%` }}
+        />
+      </div>
+
       {!isCollapsed && (
-        <div>
-          <ScrollArea ref={scrollAreaRef} className="h-[60vh]" maskHeight={0}>
-            <nav aria-label="Table of contents" className="space-y-0.5 p-2">
-              {headings.map((heading, index) => (
-                <button
-                  key={heading.id}
-                  ref={activeId === heading.id ? activeElementRef : null}
-                  aria-current={
-                    activeId === heading.id ? 'location' : undefined
-                  }
-                  onClick={() => scrollToHeading(heading.id)}
-                  className={cn(
-                    'group hover:bg-accent/60 hover:text-accent-foreground w-full rounded-md px-3 py-2 text-left transition-colors',
-                    activeId === heading.id
-                      ? 'bg-accent text-accent-foreground font-medium'
-                      : 'text-muted-foreground hover:text-foreground',
-                    heading.level === 1 && 'text-sm font-semibold',
-                    heading.level === 2 && 'pl-4 text-sm font-medium',
-                    heading.level === 3 && 'pl-6 text-sm',
-                    heading.level === 4 && 'pl-8 text-xs',
-                    heading.level >= 5 && 'pl-10 text-xs opacity-80',
-                  )}
-                >
-                  {/* Heading text with wrapping */}
-                  <span className="block leading-relaxed break-words">
-                    {heading.text}
-                  </span>
-                </button>
-              ))}
-            </nav>
-          </ScrollArea>
-        </div>
+        <ScrollArea
+          ref={scrollAreaRef}
+          maskHeight={0}
+          viewportClassName="max-h-[calc(100dvh-10rem)]"
+        >
+          <nav aria-labelledby="toc-title" className="pt-1 pr-3">
+            <ul className="border-l">
+              {headings.map((heading) => {
+                const isActive = activeId === heading.id
+                return (
+                  <li key={heading.id}>
+                    <a
+                      href={`#${heading.id}`}
+                      ref={isActive ? activeElementRef : null}
+                      aria-current={isActive ? 'location' : undefined}
+                      onClick={() => handleNavigate(heading.id)}
+                      style={indent(heading.level, minLevel)}
+                      className={cn(
+                        '-ml-px block border-l-2 py-1.5 pr-2 text-body-sm wrap-anywhere transition-colors duration-(--site-duration-fast) ease-site focus-visible:outline-offset-0',
+                        isActive
+                          ? 'border-accent-text font-semibold text-foreground'
+                          : 'border-transparent text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {heading.text}
+                    </a>
+                  </li>
+                )
+              })}
+            </ul>
+          </nav>
+        </ScrollArea>
       )}
     </div>
   )
@@ -213,6 +307,7 @@ export function TableOfContents({ className }: TableOfContentsProps) {
 
 // Collapsed "On this page" list for screens where the sticky sidebar table of
 // contents (xl and up) is hidden. Lists the article's h2 and h3 headings.
+// DS Accordion row: hairlines above and below, chevron on the right.
 export function MobileTableOfContents({ className }: TableOfContentsProps) {
   const [headings, setHeadings] = useState<HeadingData[]>([])
   const detailsRef = useRef<HTMLDetailsElement>(null)
@@ -234,32 +329,35 @@ export function MobileTableOfContents({ className }: TableOfContentsProps) {
     <details
       ref={detailsRef}
       className={cn(
-        'bg-card/50 group rounded-xl border xl:hidden [&_summary::-webkit-details-marker]:hidden',
+        'group border-y xl:hidden [&_summary::-webkit-details-marker]:hidden',
         className,
       )}
     >
-      <summary className="text-muted-foreground flex cursor-pointer list-none items-center gap-2 p-4 text-sm font-medium">
-        <BookOpenIcon className="h-4 w-4" />
+      <summary className="flex cursor-pointer list-none items-center gap-4 py-4 text-h4 text-foreground focus-visible:outline-offset-0">
         On this page
-        <ChevronRightIcon className="ml-auto h-4 w-4 transition-transform group-open:rotate-90" />
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="ml-auto size-5 shrink-0 text-muted-foreground transition-transform duration-(--site-duration-base) ease-site group-open:rotate-180"
+        />
       </summary>
       <nav
         aria-label="On this page"
-        className="max-h-[50vh] overflow-y-auto border-t p-2"
+        className="max-h-[50vh] overflow-y-auto pb-4"
       >
-        {headings.map((heading) => (
-          <a
-            key={heading.id}
-            href={`#${heading.id}`}
-            onClick={() => detailsRef.current?.removeAttribute('open')}
-            className={cn(
-              'text-muted-foreground hover:text-foreground hover:bg-accent/60 block rounded-md px-3 py-1.5 text-sm break-words',
-              heading.level === 3 && 'pl-6 text-xs',
-            )}
-          >
-            {heading.text}
-          </a>
-        ))}
+        <ul className="border-l">
+          {headings.map((heading) => (
+            <li key={heading.id}>
+              <a
+                href={`#${heading.id}`}
+                onClick={() => detailsRef.current?.removeAttribute('open')}
+                style={indent(heading.level, 2)}
+                className="-ml-px block border-l-2 border-transparent py-1.5 pr-2 text-body-sm wrap-anywhere text-muted-foreground transition-colors duration-(--site-duration-fast) ease-site hover:border-border hover:text-foreground focus-visible:outline-offset-0"
+              >
+                {heading.text}
+              </a>
+            </li>
+          ))}
+        </ul>
       </nav>
     </details>
   )

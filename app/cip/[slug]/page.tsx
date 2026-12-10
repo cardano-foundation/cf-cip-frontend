@@ -61,54 +61,51 @@ export default async function Cip(props: {
   const siteUrl = `https://cips.cardano.org/cip/${cip.slug}`
 
   return (
-    <div className="flex w-full max-w-7xl min-w-0 justify-center pt-16 pb-8">
+    <div className="flex w-full min-w-0 justify-center pt-[calc(var(--island-clearance,3.625rem)+var(--site-space-md))] pb-16">
       <div className="w-full max-w-7xl min-w-0 px-4 sm:px-6 lg:px-12">
-        <div className="relative flex flex-col xl:flex-row xl:gap-12">
-          <div className="w-full min-w-0 overflow-hidden xl:max-w-4xl xl:flex-1">
-            <article className="min-w-0 space-y-8">
-              <header className="space-y-6">
-                <div className="space-y-6">
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span className="text-muted-foreground font-mono text-2xl font-semibold sm:text-3xl">
-                          CIP-{String(cip.CIP).padStart(4, '0')}
-                        </span>
-                      </div>
-
-                      <OpenButton
-                        githubUrl={githubUrl}
-                        siteUrl={siteUrl}
-                        type="CIP"
-                        className="flex"
-                      />
-                    </div>
-                    <h1 className="text-3xl leading-tight font-bold tracking-tight break-words sm:text-4xl lg:text-5xl xl:text-6xl">
-                      {cip.Title}
-                    </h1>
-                  </div>
+        {/* Article sized for 18px body text (max 768px), with the sticky
+          table of contents beside it from xl up. Shared by CIP, CPS and
+          both annex pages. */}
+        <div className="flex w-full max-w-3xl min-w-0 flex-col xl:max-w-[67rem] xl:flex-row xl:gap-12">
+          <article className="w-full min-w-0 space-y-12 xl:max-w-3xl xl:flex-1">
+            <header className="space-y-8">
+              <div className="space-y-4">
+                <div className="flex min-h-10 items-center justify-between gap-4">
+                  <p className="font-mono text-eyebrow text-muted-foreground">
+                    CIP-{String(cip.CIP).padStart(4, '0')}
+                  </p>
+                  <OpenButton
+                    githubUrl={githubUrl}
+                    siteUrl={siteUrl}
+                    type="CIP"
+                    className="flex shrink-0"
+                  />
                 </div>
-
-                <DocumentMetadata document={cip} type="CIP" />
-
-                <OpenChanges id={cip.slug} />
-              </header>
-
-              <MobileTableOfContents />
-
-              <div className="typography min-w-0 overflow-x-auto break-words">
-                <Markdown content={cleanedHtml} />
+                <h1 className="text-h1 text-balance break-words text-foreground">
+                  {cip.Title}
+                </h1>
               </div>
 
-              {registry && <RegistryTable registry={registry} />}
+              <DocumentMetadata document={cip} type="CIP" />
 
+              <OpenChanges id={cip.slug} />
+            </header>
+
+            <MobileTableOfContents />
+
+            <div className="typography min-w-0 break-words">
+              <Markdown content={cleanedHtml} />
+            </div>
+
+            <div className="space-y-6">
+              {registry && <RegistryTable registry={registry} />}
               <ReferencedBy id={cip.slug} />
               <DocumentHistory dirName={cip.slug} />
-            </article>
-          </div>
+            </div>
+          </article>
 
-          <aside className="relative mt-8 space-y-6 xl:mt-0 xl:w-80 xl:shrink-0">
-            <div className="sticky top-4 hidden xl:block">
+          <aside className="hidden xl:block xl:w-64 xl:shrink-0">
+            <div className="sticky top-8">
               <TableOfContents />
             </div>
           </aside>

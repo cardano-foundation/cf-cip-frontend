@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ExternalLinkIcon, HistoryIcon } from 'lucide-react'
+import { ExternalLinkIcon } from 'lucide-react'
 import {
   commitTitle,
   commitUrl,
@@ -11,10 +11,10 @@ import {
 
 function HistoryItem({ entry }: { entry: HistoryEntry }) {
   return (
-    <li className="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
+    <li className="flex flex-col gap-1 py-2 first:pt-0 last:pb-0 sm:flex-row sm:items-baseline sm:gap-4">
       <time
         dateTime={entry.date}
-        className="text-muted-foreground shrink-0 font-mono text-xs leading-6 tabular-nums sm:w-24"
+        className="text-body-xs text-muted-foreground shrink-0 font-mono tabular-nums sm:w-28"
       >
         {formatDate(entry.date)}
       </time>
@@ -22,7 +22,7 @@ function HistoryItem({ entry }: { entry: HistoryEntry }) {
         href={commitUrl(entry)}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-foreground min-w-0 text-sm leading-6 hover:underline"
+        className="text-body-sm text-foreground hover:text-accent-text min-w-0 transition-colors duration-(--site-duration-fast) ease-site"
       >
         {commitTitle(entry)}
         {entry.pr && (
@@ -45,31 +45,29 @@ export function DocumentHistory({ dirName }: { dirName: string }) {
   return (
     <section
       aria-labelledby="document-history"
-      className="bg-card/50 space-y-4 rounded-xl border p-6"
+      className="bg-card space-y-4 rounded-lg border p-6"
     >
-      <h2
-        id="document-history"
-        className="flex items-center gap-2 text-lg font-semibold"
-      >
-        <HistoryIcon className="text-primary/70 h-4 w-4" />
+      <h2 id="document-history" className="text-h5 text-foreground">
         History
       </h2>
-      <ol className="space-y-2">
-        {substantive.map((entry) => (
-          <HistoryItem key={entry.sha} entry={entry} />
-        ))}
-      </ol>
-      <p className="text-muted-foreground flex flex-wrap items-center gap-x-1 text-xs">
+      {substantive.length > 0 && (
+        <ol className="divide-y">
+          {substantive.map((entry) => (
+            <HistoryItem key={entry.sha} entry={entry} />
+          ))}
+        </ol>
+      )}
+      <p className="text-body-sm text-muted-foreground flex flex-wrap items-center gap-x-1 border-t pt-4">
         {housekeeping > 0 &&
           `${housekeeping} repository-wide ${housekeeping === 1 ? 'edit' : 'edits'} not shown. `}
         <Link
           href={`${REPO_URL}/commits/master/${dirName}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
+          className="text-foreground hover:text-accent-text inline-flex items-center gap-1 transition-colors duration-(--site-duration-fast) ease-site"
         >
           Full history on GitHub
-          <ExternalLinkIcon className="h-3 w-3" />
+          <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
         </Link>
       </p>
     </section>

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import type { ComponentType, ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Popover,
@@ -6,19 +7,21 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import {
-  ExternalLinkIcon,
   ChevronDownIcon,
+  ExternalLinkIcon,
   FileTextIcon,
   GithubIcon,
-  Sparkles,
 } from 'lucide-react'
 
+// Vendor marks are drawn in currentColor so they stay monochrome (the DS
+// allows no decorative hues).
 function OpenAIIcon({ className }: { className?: string }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 256 260"
       className={className}
+      aria-hidden="true"
     >
       <path
         fill="currentColor"
@@ -34,6 +37,7 @@ function ClaudeIcon({ className }: { className?: string }) {
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 256 257"
       className={className}
+      aria-hidden="true"
     >
       <path
         fill="currentColor"
@@ -49,6 +53,7 @@ function T3ChatIcon({ className }: { className?: string }) {
       viewBox="0 0 258 199"
       className={className}
       xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
     >
       <path
         fillRule="evenodd"
@@ -81,6 +86,33 @@ interface OpenButtonProps {
   className?: string
 }
 
+// A neutral menu row: primary text, weak tint on hover.
+function MenuLink({
+  href,
+  icon: Icon,
+  children,
+}: {
+  href: string
+  icon: ComponentType<{ className?: string }>
+  children: ReactNode
+}) {
+  return (
+    <Link
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group text-body-sm text-foreground hover:bg-tint-weak flex items-center gap-3 rounded-md px-3 py-2 transition-colors duration-(--site-duration-fast) ease-site focus-visible:outline-offset-0"
+    >
+      <Icon className="size-4 shrink-0" />
+      <span className="flex-1">{children}</span>
+      <ExternalLinkIcon
+        aria-hidden="true"
+        className="text-muted-foreground group-hover:text-foreground size-3.5 shrink-0 transition-colors duration-(--site-duration-fast) ease-site"
+      />
+    </Link>
+  )
+}
+
 export function OpenButton({
   githubUrl,
   siteUrl,
@@ -98,78 +130,43 @@ export function OpenButton({
     <div className={className}>
       <Popover>
         <PopoverTrigger>
-          <div className="group relative">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="animate-gradient-x cursor-pointer rounded-lg border-0 font-medium text-white shadow-lg transition-all duration-200 hover:text-white hover:shadow-xl"
-              style={{
-                background:
-                  'linear-gradient(-45deg, #0033AD, #0056D2, #007BFF, #0099FF, #0056D2, #0033AD)',
-              }}
-            >
-              <Sparkles className="mr-2 h-4 w-4" />
-              Open
-              <ChevronDownIcon className="ml-2 h-4 w-4" />
-            </Button>
-          </div>
+          {/* DS Primary pill; PopoverTrigger adds aria-expanded, which turns
+              the chevron and holds the 20% pressed state layer. */}
+          <Button
+            aria-haspopup="dialog"
+            aria-label={`Open ${type} in another app`}
+            className="group"
+          >
+            Open
+            <ChevronDownIcon
+              aria-hidden="true"
+              className="transition-transform duration-(--site-duration-base) ease-site group-aria-expanded:rotate-180"
+            />
+          </Button>
         </PopoverTrigger>
-        <PopoverContent
-          className="bg-card/95 border-border/50 !w-[280px] p-2 shadow-xl backdrop-blur-sm"
-          align="end"
-        >
-          <div className="space-y-0.5">
-            <Link
-              href={githubUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group hover:bg-accent/80 flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-all"
-            >
-              <GithubIcon className="text-foreground h-4 w-4" />
-              <span className="flex-1">Open in GitHub</span>
-              <ExternalLinkIcon className="text-muted-foreground group-hover:text-foreground h-3 w-3 transition-colors" />
-            </Link>
-            <Link
-              href={markdownUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group hover:bg-accent/80 flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-all"
-            >
-              <FileTextIcon className="text-foreground h-4 w-4" />
-              <span className="flex-1">View as Markdown</span>
-              <ExternalLinkIcon className="text-muted-foreground group-hover:text-foreground h-3 w-3 transition-colors" />
-            </Link>
-            <Link
-              href={`https://chatgpt.com/?hints=search&q=${prompt}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-all hover:bg-green-500/10"
-            >
-              <OpenAIIcon className="h-4 w-4 text-green-600 dark:text-green-400" />
-              <span className="flex-1">Open in ChatGPT</span>
-              <ExternalLinkIcon className="text-muted-foreground group-hover:text-foreground h-3 w-3 transition-colors" />
-            </Link>
-            <Link
-              href={`https://claude.ai/new?q=${prompt}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-all hover:bg-orange-500/10"
-            >
-              <ClaudeIcon className="h-4 w-4 text-orange-600 dark:text-orange-400" />
-              <span className="flex-1">Open in Claude</span>
-              <ExternalLinkIcon className="text-muted-foreground group-hover:text-foreground h-3 w-3 transition-colors" />
-            </Link>
-            <Link
-              href={`https://t3.chat/new?q=${prompt}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-all hover:bg-purple-500/10"
-            >
-              <T3ChatIcon className="h-4 w-4 text-purple-600 dark:text-purple-400" />
-              <span className="flex-1">Open in T3 Chat</span>
-              <ExternalLinkIcon className="text-muted-foreground group-hover:text-foreground h-3 w-3 transition-colors" />
-            </Link>
-          </div>
+        <PopoverContent className="w-[280px]" align="end">
+          <MenuLink href={githubUrl} icon={GithubIcon}>
+            Open in GitHub
+          </MenuLink>
+          <MenuLink href={markdownUrl} icon={FileTextIcon}>
+            View as Markdown
+          </MenuLink>
+          <div role="separator" className="my-1 border-t" />
+          <p className="eyebrow text-body-xs text-muted-foreground px-3 pt-2 pb-1">
+            Ask an assistant
+          </p>
+          <MenuLink
+            href={`https://chatgpt.com/?hints=search&q=${prompt}`}
+            icon={OpenAIIcon}
+          >
+            Open in ChatGPT
+          </MenuLink>
+          <MenuLink href={`https://claude.ai/new?q=${prompt}`} icon={ClaudeIcon}>
+            Open in Claude
+          </MenuLink>
+          <MenuLink href={`https://t3.chat/new?q=${prompt}`} icon={T3ChatIcon}>
+            Open in T3 Chat
+          </MenuLink>
         </PopoverContent>
       </Popover>
     </div>

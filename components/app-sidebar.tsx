@@ -7,12 +7,12 @@ import {
   GitPullRequest,
   History,
   Users,
-  ArrowDownWideNarrow,
+  ArrowUpDown,
   ArrowDown,
   ArrowUp,
   Check,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useDocIndex } from '@/components/doc-index-provider'
@@ -20,8 +20,9 @@ import socialsData from '@/data/socials.json'
 
 import Logo from '@/components/logo'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { StatusPill } from '@/components/status-pill'
+import { statusLabel } from '@/lib/status'
+import { CommandItem } from '@/components/ui/command'
 import {
   Sidebar,
   SidebarContent,
@@ -29,11 +30,13 @@ import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
+  SidebarIconButton,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarSeparator,
   SidebarTrigger,
+  useSidebar,
 } from '@/components/ui/sidebar'
 import {
   Tooltip,
@@ -46,6 +49,8 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  moveBetweenRadios,
+  popoverFieldTriggerClassName,
 } from '@/components/ui/popover'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { FloatingIsland } from '@/components/floating-island'
@@ -62,9 +67,17 @@ type Item = {
   title: string
   url: string
   number: number
+  status: string
   created: string
   updated: string
 }
+
+const navLinks = [
+  { href: '/', label: 'About', icon: Info },
+  { href: '/proposals', label: 'Proposals under review', icon: GitPullRequest },
+  { href: '/changes', label: 'Recent changes', icon: History },
+  { href: '/contributors', label: 'Contributors', icon: Users },
+]
 
 const sortOptions: { value: SortOrder; label: string }[] = [
   { value: 'number', label: 'Number' },
@@ -74,12 +87,30 @@ const sortOptions: { value: SortOrder; label: string }[] = [
 
 const directionOptions: {
   value: SortDirection
-  label: string
   icon: typeof ArrowUp
 }[] = [
-  { value: 'asc', label: 'Ascending', icon: ArrowUp },
-  { value: 'desc', label: 'Descending', icon: ArrowDown },
+  { value: 'asc', icon: ArrowUp },
+  { value: 'desc', icon: ArrowDown },
 ]
+
+// Direction in the words of the current sort: numbers run lowest / highest
+// first, dates oldest / newest first
+const directionLabel = (sort: SortOrder, direction: SortDirection) =>
+  sort === 'number'
+    ? direction === 'asc'
+      ? 'Lowest first'
+      : 'Highest first'
+    : direction === 'asc'
+      ? 'Oldest first'
+      : 'Newest first'
+
+// Status key shown in the sort menu, so the dot of each status can be learned
+// without hovering a row. The dots come from StatusPill, so the key always
+// matches the list.
+const statusKeys: Record<'CIP' | 'CPS', string[]> = {
+  CIP: ['Proposed', 'Active', 'Inactive'],
+  CPS: ['Open', 'Solved', 'Inactive'],
+}
 
 const formatDate = (date: string) =>
   new Date(date).toLocaleDateString('en-US', {
@@ -115,19 +146,20 @@ const sortPositions = (items: Item[]) => {
 }
 
 export function AppSidebar() {
-  const {
-    query,
-    setQuery,
-    type,
-    setType,
-    sort,
-    setSort,
-    direction,
-    setDirection,
-  } = useSidebarState()
-  const isDefaultSort = sort === 'number' && direction === 'asc'
+  const { query, type, setType, sort, setSort, direction, setDirection } =
+    useSidebarState()
   const { open, setOpen } = useCommandPalette()
   const [sortOpen, setSortOpen] = useState(false)
+  const { openMobile, isMobile } = useSidebar()
+  const sortById = useId()
+  const orderById = useId()
+  const statusKeyId = useId()
+
+  // The sort menu lives in the mobile sheet too: reset it when the sheet
+  // closes, so it is not found open over the list the next time
+  useEffect(() => {
+    if (isMobile && !openMobile) setSortOpen(false)
+  }, [isMobile, openMobile])
 
   // The document being viewed ('/cip/CIP-0030', also on its annex pages)
   const pathname = usePathname()
@@ -148,7 +180,8 @@ export function AppSidebar() {
     if (!activeUrl) return
     document
       .querySelector('[data-sidebar="content"] [data-active="true"]')
-      ?.scrollIntoView({ block: 'nearest' })
+      // instant: the list's smooth scrolling is for user-driven moves only
+      ?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
   }, [activeUrl, type])
 
   const docs = useDocIndex()
@@ -156,11 +189,12 @@ export function AppSidebar() {
     const toItems = (docType: 'CIP' | 'CPS'): Item[] =>
       docs
         .filter((doc) => doc.type === docType)
-        .map(({ id, title, url, number, created, updated }) => ({
+        .map(({ id, title, url, number, status, created, updated }) => ({
           id,
           title,
           url,
           number,
+          status,
           created,
           updated,
         }))
@@ -181,46 +215,64 @@ export function AppSidebar() {
     return [...matches].sort(compareItems(sort, direction))
   }, [items, query, sort, direction])
 
+  const sortLabel =
+    sortOptions.find((option) => option.value === sort)?.label ?? 'Number'
+  const DirectionIcon = direction === 'asc' ? ArrowUp : ArrowDown
+
   return (
     <>
       <FloatingIsland />
       <CommandPalette open={open} onOpenChange={setOpen} />
-      <Sidebar className="w-[300px] max-w-[300px] min-w-[300px]">
-        <SidebarHeader className="gap-4 py-4">
-          <div className="flex items-center justify-between px-3">
-            <Link href="/" className="flex items-center gap-2">
-              <Logo className="text-cf-blue-600 h-8 w-8 dark:text-white" />
+      <Sidebar>
+        <SidebarHeader className="gap-4 p-3 pt-5">
+          {/* Sub-brand lockup: the cardano.org Mono logo, a hairline, and the
+              site name on two lines set to the logo's height */}
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              href="/"
+              aria-label="Cardano Improvement Proposals, home"
+              className="flex min-w-0 items-center gap-2.5 rounded-sm"
+            >
+              <Logo className="h-6" />
+              <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border" />
+              <span className="text-body-xs leading-[1.15] text-foreground">
+                Improvement
+                <br />
+                Proposals
+              </span>
             </Link>
-            <SidebarTrigger />
+            <SidebarTrigger placement="header" className="-mr-1" />
           </div>
-          <div className="px-3">
-            <div className="relative">
-              <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2" />
-              <Input
-                placeholder="Search"
-                className="focus:border-cf-blue-300 focus:ring-cf-blue-300/50 h-8 cursor-pointer pr-16 pl-8 focus:ring-1"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onClick={() => setOpen(true)}
-                readOnly
-              />
-              <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
-                <kbd className="bg-muted text-muted-foreground pointer-events-none inline-flex h-5 items-center gap-1 rounded border px-1.5 font-mono text-[10px] font-medium opacity-100 select-none">
-                  <Command className="h-3 w-3" />
-                  <span className="text-xs">K</span>
-                </kbd>
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 px-3">
+
+          {/* DS search field look; opens the command palette */}
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-haspopup="dialog"
+            aria-keyshortcuts="Meta+K Control+K"
+            className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg border border-border bg-page pr-2 pl-3 text-left text-muted-foreground transition-colors duration-(--site-duration-fast) ease-site hover:border-accent-text focus-visible:outline-offset-0"
+          >
+            <SearchIcon className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate text-body-sm">
+              Search CIPs and CPSs
+            </span>
+            <kbd className="pointer-events-none inline-flex h-6 items-center gap-0.5 rounded-sm border bg-card px-1.5 text-body-xs text-muted-foreground shadow-xs select-none">
+              <Command className="size-3" aria-hidden="true" />
+              <span>K</span>
+            </kbd>
+          </button>
+
+          <div className="flex items-center justify-between gap-2">
             <ToggleTabs
+              aria-label="Document list"
               options={[
-                { value: 'CIP', label: 'CIP' },
-                { value: 'CPS', label: 'CPS' },
+                { value: 'CIP', label: 'CIPs' },
+                { value: 'CPS', label: 'CPSs' },
               ]}
               value={type}
               onChange={(v) => setType(v as 'CIP' | 'CPS')}
             />
+            {/* Devportal sort button + menu */}
             <Popover
               open={sortOpen}
               onOpenChange={setSortOpen}
@@ -229,52 +281,108 @@ export function AppSidebar() {
               <PopoverTrigger>
                 <button
                   type="button"
-                  aria-label="Sort order"
-                  className={cn(
-                    'bg-muted hover:text-foreground relative flex size-8 items-center justify-center rounded-md transition-colors',
-                    isDefaultSort ? 'text-muted-foreground' : 'text-foreground',
-                  )}
+                  aria-haspopup="dialog"
+                  aria-label={`Sort by ${sortLabel.toLowerCase()}, ${directionLabel(sort, direction).toLowerCase()}`}
+                  className={cn(popoverFieldTriggerClassName, 'h-[35px]')}
                 >
-                  <ArrowDownWideNarrow className="size-4" />
-                  {!isDefaultSort && (
-                    <span className="bg-cf-blue-600 absolute top-1 right-1 size-1.5 rounded-full" />
-                  )}
+                  <ArrowUpDown
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
+                  {sortLabel}
+                  <DirectionIcon className="size-3.5 shrink-0 text-muted-foreground" />
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="!w-44">
-                <div className="text-muted-foreground px-2 py-1.5 text-xs font-medium">
-                  Sort by
-                </div>
-                {sortOptions.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => {
-                      setSort(option.value)
-                      // Dates read most naturally newest first
-                      setDirection(option.value === 'number' ? 'asc' : 'desc')
-                    }}
-                    className="hover:bg-accent flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-sm"
+              <PopoverContent
+                align="end"
+                className="w-52"
+                onKeyDown={moveBetweenRadios}
+              >
+                <div role="radiogroup" aria-labelledby={sortById}>
+                  <p
+                    id={sortById}
+                    className="px-3 pt-2 pb-1 text-body-xs eyebrow text-muted-foreground"
                   >
-                    {option.label}
-                    {sort === option.value && <Check className="size-4" />}
-                  </button>
-                ))}
-                <div className="bg-border -mx-1 my-1 h-px" />
-                {directionOptions.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setDirection(option.value)}
-                    className="hover:bg-accent flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-sm"
-                  >
-                    <span className="flex items-center gap-2">
-                      <option.icon className="text-muted-foreground size-3.5" />
+                    Sort by
+                  </p>
+                  {sortOptions.map((option) => (
+                    <CommandItem
+                      key={option.value}
+                      role="radio"
+                      aria-checked={sort === option.value}
+                      tabIndex={sort === option.value ? 0 : -1}
+                      active={sort === option.value}
+                      className={cn(
+                        'justify-between gap-2',
+                        sort === option.value && 'font-semibold',
+                      )}
+                      onSelect={() => {
+                        setSort(option.value)
+                        // Dates read most naturally newest first
+                        setDirection(option.value === 'number' ? 'asc' : 'desc')
+                      }}
+                    >
                       {option.label}
-                    </span>
-                    {direction === option.value && <Check className="size-4" />}
-                  </button>
-                ))}
+                      {sort === option.value && (
+                        <Check aria-hidden="true" className="size-4" />
+                      )}
+                    </CommandItem>
+                  ))}
+                </div>
+                <div role="separator" className="-mx-1 my-1 h-px bg-border" />
+                <div role="radiogroup" aria-labelledby={orderById}>
+                  <p
+                    id={orderById}
+                    className="px-3 pt-2 pb-1 text-body-xs eyebrow text-muted-foreground"
+                  >
+                    Order
+                  </p>
+                  {directionOptions.map((option) => (
+                    <CommandItem
+                      key={option.value}
+                      role="radio"
+                      aria-checked={direction === option.value}
+                      tabIndex={direction === option.value ? 0 : -1}
+                      active={direction === option.value}
+                      className={cn(
+                        'justify-between gap-2',
+                        direction === option.value && 'font-semibold',
+                      )}
+                      onSelect={() => setDirection(option.value)}
+                    >
+                      <span className="flex items-center gap-2">
+                        <option.icon
+                          aria-hidden="true"
+                          className="size-3.5 text-muted-foreground"
+                        />
+                        {directionLabel(sort, option.value)}
+                      </span>
+                      {direction === option.value && (
+                        <Check aria-hidden="true" className="size-4" />
+                      )}
+                    </CommandItem>
+                  ))}
+                </div>
+                <div role="separator" className="-mx-1 my-1 h-px bg-border" />
+                <p
+                  id={statusKeyId}
+                  className="px-3 pt-2 pb-1 text-body-xs eyebrow text-muted-foreground"
+                >
+                  Status key
+                </p>
+                <ul
+                  aria-labelledby={statusKeyId}
+                  className="flex flex-col gap-1 px-3 pb-2 text-body-sm"
+                >
+                  {statusKeys[type].map((status) => (
+                    <li key={status} className="flex items-center gap-2">
+                      <span aria-hidden="true" className="inline-flex">
+                        <StatusPill status={status} showLabel={false} />
+                      </span>
+                      {status}
+                    </li>
+                  ))}
+                </ul>
               </PopoverContent>
             </Popover>
           </div>
@@ -282,49 +390,59 @@ export function AppSidebar() {
         <SidebarSeparator className="mx-0 w-full" />
         <SidebarContent>
           <ScrollArea className="flex-1" maskHeight={0}>
-            <SidebarGroup className="px-3 py-2">
+            <SidebarGroup>
               <SidebarGroupContent>
-                <SidebarMenu>
-                  {filtered.map((item) => (
-                    <SidebarMenuItem
-                      key={item.id}
-                      data-sort-item
-                      style={positions[item.id]}
-                    >
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <SidebarMenuButton
-                            asChild
-                            isActive={item.url === activeUrl}
-                          >
-                            <Link
-                              href={item.url}
-                              aria-current={
-                                item.url === activeUrl ? 'page' : undefined
-                              }
-                              className="grid w-full min-w-0 grid-cols-[auto_1fr] items-center gap-2"
+                <nav aria-label={type === 'CIP' ? 'CIP list' : 'CPS list'}>
+                  <SidebarMenu>
+                    {filtered.map((item) => (
+                      <SidebarMenuItem
+                        key={item.id}
+                        data-sort-item
+                        style={positions[item.id]}
+                      >
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <SidebarMenuButton
+                              asChild
+                              isActive={item.url === activeUrl}
                             >
-                              <span className="font-mono text-xs opacity-70">
-                                {item.id}
-                              </span>
-                              <span className="min-w-0 truncate">
-                                {item.title}
-                              </span>
-                            </Link>
-                          </SidebarMenuButton>
-                        </TooltipTrigger>
-                        <TooltipContent side="right" className="max-w-sm">
-                          <div className="font-medium">{item.id}</div>
-                          <div className="text-xs opacity-90">{item.title}</div>
-                          <div className="mt-1 text-xs opacity-70">
-                            Created {formatDate(item.created)} · Updated{' '}
-                            {formatDate(item.updated)}
-                          </div>
-                        </TooltipContent>
-                      </Tooltip>
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
+                              <Link
+                                href={item.url}
+                                aria-current={
+                                  item.url === activeUrl ? 'page' : undefined
+                                }
+                                className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-2"
+                              >
+                                {/* Primary text on the active row: secondary
+                                  text on tint-strong is under 4.5:1 in Light */}
+                                <span className="font-mono text-body-xs text-muted-foreground in-data-[active=true]:text-foreground">
+                                  {item.id}
+                                </span>
+                                <span className="min-w-0 truncate">
+                                  {item.title}
+                                </span>
+                                <StatusPill
+                                  status={item.status}
+                                  showLabel={false}
+                                />
+                              </Link>
+                            </SidebarMenuButton>
+                          </TooltipTrigger>
+                          <TooltipContent side="right" className="max-w-sm">
+                            <div className="font-semibold">
+                              {item.id} · {statusLabel(item.status)}
+                            </div>
+                            <div>{item.title}</div>
+                            <div className="mt-1 text-on-inverse-secondary">
+                              Created {formatDate(item.created)} · Updated{' '}
+                              {formatDate(item.updated)}
+                            </div>
+                          </TooltipContent>
+                        </Tooltip>
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarMenu>
+                </nav>
               </SidebarGroupContent>
             </SidebarGroup>
           </ScrollArea>
@@ -334,83 +452,59 @@ export function AppSidebar() {
 
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <Link href="/" className="flex min-w-0 items-center gap-2">
-                    <Info className="size-4 shrink-0 opacity-70" />
-                    <span className="truncate">About</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <Link
-                    href="/proposals"
-                    className="flex min-w-0 items-center gap-2"
-                  >
-                    <GitPullRequest className="size-4 shrink-0 opacity-70" />
-                    <span className="truncate">Proposals under review</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <Link
-                    href="/changes"
-                    className="flex min-w-0 items-center gap-2"
-                  >
-                    <History className="size-4 shrink-0 opacity-70" />
-                    <span className="truncate">Recent changes</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <Link
-                    href="/contributors"
-                    className="flex min-w-0 items-center gap-2"
-                  >
-                    <Users className="size-4 shrink-0 opacity-70" />
-                    <span className="truncate">Contributors</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
+            <nav aria-label="Site">
+              <SidebarMenu>
+                {navLinks.map((link) => {
+                  const active = pathname === link.href
+                  return (
+                    <SidebarMenuItem key={link.href}>
+                      <SidebarMenuButton asChild isActive={active}>
+                        <Link
+                          href={link.href}
+                          aria-current={active ? 'page' : undefined}
+                          className="min-w-0"
+                        >
+                          <link.icon className="text-muted-foreground" />
+                          <span>{link.label}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )
+                })}
+              </SidebarMenu>
+            </nav>
           </SidebarGroupContent>
         </SidebarGroup>
 
         <SidebarSeparator className="mx-0 w-full" />
-        <SidebarFooter>
-          <div className="flex items-center justify-between px-3">
-            <div className="text-muted-foreground flex items-center gap-1">
+        <SidebarFooter className="gap-2 px-2 pt-2 pb-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-0.5">
               {socialsData.map((social) => (
-                <a
-                  key={social.name}
-                  href={social.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:text-foreground inline-flex h-6 w-6 items-center justify-center rounded-md"
-                  aria-label={social.name}
-                >
-                  <svg
-                    className="size-4"
-                    fill="currentColor"
-                    viewBox="0 0 24 24"
-                    xmlns="http://www.w3.org/2000/svg"
+                <SidebarIconButton asChild key={social.name}>
+                  <a
+                    href={social.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={social.name}
                   >
-                    <path d={social.svg} />
-                  </svg>
-                </a>
+                    <svg
+                      aria-hidden="true"
+                      fill="currentColor"
+                      viewBox="0 0 24 24"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path d={social.svg} />
+                    </svg>
+                  </a>
+                </SidebarIconButton>
               ))}
             </div>
             <ModeToggle />
           </div>
-          <div className="px-3">
-            <p className="text-muted-foreground text-center text-xs">
-              © {new Date().getFullYear()} Cardano Foundation
-            </p>
-          </div>
+          <p className="px-1 text-body-xs text-muted-foreground">
+            © {new Date().getFullYear()} Cardano Foundation
+          </p>
         </SidebarFooter>
       </Sidebar>
     </>

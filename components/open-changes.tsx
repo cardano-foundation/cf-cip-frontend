@@ -3,7 +3,8 @@ import { GitPullRequestIcon } from 'lucide-react'
 import { formatDate } from '@/lib/history'
 import { getOpenChanges } from '@/lib/proposals'
 
-// Open pull requests that would change this document.
+// Open pull requests that would change this document. A warning-tone DS
+// callout: raised surface, 3px warning rule, primary title, warning icon.
 export function OpenChanges({ id }: { id: string }) {
   const changes = getOpenChanges(id)
   if (changes.length === 0) return null
@@ -11,23 +12,26 @@ export function OpenChanges({ id }: { id: string }) {
   return (
     <section
       aria-labelledby="open-changes"
-      className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-6"
+      className="bg-raised border-l-status-warning space-y-3 rounded-lg border-l-[3px] p-6"
     >
       <h2
         id="open-changes"
-        className="flex items-center gap-2 text-lg font-semibold"
+        className="text-body-sm text-foreground flex items-center gap-2 font-semibold"
       >
-        <GitPullRequestIcon className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+        <GitPullRequestIcon
+          aria-hidden="true"
+          className="text-status-warning size-4 shrink-0"
+        />
         Proposed changes under review
       </h2>
       <ul className="space-y-2">
         {changes.map((change) => (
-          <li key={change.number} className="text-sm">
+          <li key={change.number} className="text-body-sm">
             <Link
               href={change.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium hover:underline"
+              className="text-foreground hover:text-accent-text font-semibold transition-colors duration-(--site-duration-fast) ease-site"
             >
               {change.name}
             </Link>

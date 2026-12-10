@@ -1,0 +1,950 @@
+/* =============================================================================
+ * Long-form content styles (CIP / CPS / annex markdown bodies)
+ *
+ * The HTML inside div.typography is generated at build time by the
+ * content-collections pipeline (content-collections.ts → renderMarkdown) and
+ * is not scanned by Tailwind, so it is styled here with plain CSS and the
+ * --site-* tokens from app/styles/tokens.css. No colour values: tokens only.
+ *
+ * Shapes this file targets (checked against .content-collections/generated):
+ * - headings: hN[id] > text + a.subheading-anchor > span.icon
+ * - code blocks: figure[data-rehype-pretty-code-figure] > pre[data-language]
+ *   > code[data-theme][style="display: grid"] > span[data-line] > span, plus
+ *   button.copy-code[data-copy-code] (lib/rehype-copy-code.ts)
+ * - inline code: span[data-rehype-pretty-code-figure] > code[data-theme]
+ * - tables: div.table-wrap > table (lib/rehype-wrap-tables.ts), align attrs
+ * - GitHub alerts: div.markdown-alert.markdown-alert-{note,tip,important,
+ *   warning,caution} > p.markdown-alert-title > span.octicon (--oct-icon)
+ * - footnotes: sup > a[data-footnote-ref]; section.footnotes[data-footnotes]
+ *   > h2#footnote-label.sr-only + ol > li#user-content-fn-N
+ * - task lists: ul|ol.contains-task-list > li.task-list-item > [p >] input
+ * - math (MathML only): span.katex > math[display=block]?, span.katex-error
+ * - Mermaid: div.mermaid[data-src] (rendered by components/markdown.tsx)
+ *
+ * Layered in `components`: above Tailwind's preflight and the base layer in
+ * globals.css, below utilities.
+ * ========================================================================== */
+
+@layer components {
+  /* ---------------------------------------------------------------------------
+   * Root: DS Body Base (Light 300, 18/1.65; 16/1.6 at ≤996px via the tokens)
+   * ------------------------------------------------------------------------ */
+  .typography {
+    /* Readable line length for running text. Tables, code, diagrams and
+       callouts use the full article width. Set to `none` to disable. */
+    --content-measure: var(--site-measure);
+    /* List indent; task-list checkboxes sit in this gutter. */
+    --content-list-indent: 1.5em;
+    /* Copy-code button height; touch layouts reserve room for it above the
+       first code line. */
+    --content-copy-code-h: 1.75rem;
+
+    color: var(--site-text-primary);
+    font-size: var(--site-fs-body);
+    font-weight: var(--site-fw-light);
+    line-height: var(--site-type-body-lh);
+    overflow-wrap: break-word;
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Vertical rhythm: 24px between blocks (paragraph gap), none on the first
+   * block of any container. Headings set their own space above.
+   * ------------------------------------------------------------------------ */
+  .typography
+    :where(
+      p,
+      ul,
+      ol,
+      dl,
+      blockquote,
+      figure,
+      pre,
+      table,
+      .table-wrap,
+      details,
+      .markdown-alert,
+      .mermaid,
+      center,
+      div,
+      iframe,
+      video,
+      picture
+    ) {
+    margin-top: var(--site-space-md);
+    margin-bottom: 0;
+  }
+
+  .typography :where(p, ul, ol, dl, blockquote) {
+    max-width: var(--content-measure);
+  }
+
+  .typography :where(p) {
+    text-wrap: pretty;
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Headings. The document title outside the body is the only H1; inside the
+   * body the markdown levels map onto DS roles (00-decisions):
+   *   h1, h2 → Headline 2 (h2 with a hairline below), margin-top 64
+   *   h3     → Headline 4, margin-top 48
+   *   h4     → Headline 5 (22/1.4, Light), margin-top 32; at ≤996px the
+   *            mobile Headline 5 (18/1.4, SemiBold), because Headline 4
+   *            (h3) drops to 18px Light there (provisional, pending
+   *            designer sign-off)
+   *   h5     → Body Base Bold
+   *   h6     → Body Small Bold, uppercase +0.04em, secondary
+   * Headings are block boxes (not flex), so inline code and links wrap
+   * normally; the anchor icon is an inline box after the text.
+   * ------------------------------------------------------------------------ */
+  .typography :is(h1, h2, h3, h4, h5, h6) {
+    position: relative;
+    margin-bottom: 0;
+    color: var(--site-text-primary);
+    font-weight: var(--site-fw-light);
+    scroll-margin-top: calc(var(--header-height, 0px) + var(--site-space-md));
+    text-wrap: balance;
+    hyphens: manual;
+  }
+
+  .typography :is(h1, h2) {
+    margin-top: var(--site-space-2xl);
+    font-size: var(--site-fs-h2);
+    line-height: var(--site-type-h2-lh);
+    letter-spacing: var(--site-type-h2-ls);
+  }
+
+  .typography h2 {
+    padding-bottom: var(--site-space-xs);
+    border-bottom: 1px solid var(--site-border);
+  }
+
+  .typography h3 {
+    margin-top: var(--site-space-xl);
+    font-size: var(--site-fs-h4);
+    line-height: var(--site-type-h4-lh);
+    letter-spacing: 0;
+  }
+
+  .typography h4 {
+    margin-top: var(--site-space-lg);
+    font-size: var(--site-fs-h5);
+    line-height: var(--site-type-h5-lh);
+    letter-spacing: 0;
+  }
+
+  /* Headline 5 stays 22px on mobile while Headline 4 (h3) drops to 18px, so
+     h4 takes the mobile Headline 5 role instead: 18px SemiBold. h3 (18/300),
+     h4 (18/600) and h5 (16/600) stay distinct. */
+  @media (max-width: 996px) {
+    .typography h4 {
+      font-size: var(--site-fs-h4);
+      font-weight: var(--site-fw-semibold);
+    }
+  }
+
+  .typography h5 {
+    margin-top: var(--site-space-lg);
+    font-size: var(--site-fs-body);
+    font-weight: var(--site-fw-semibold);
+    line-height: var(--site-type-body-bold-lh);
+    letter-spacing: 0.02em;
+  }
+
+  .typography h6 {
+    margin-top: var(--site-space-md);
+    color: var(--site-text-secondary);
+    font-size: var(--site-fs-small);
+    font-weight: var(--site-fw-semibold);
+    line-height: var(--site-type-small-bold-lh);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  /* Space below a heading: 24px under the H2 rule, 16px under the rest. */
+  .typography :is(h1, h2) + * {
+    margin-top: var(--site-space-md);
+  }
+
+  .typography :is(h3, h4, h5, h6) + * {
+    margin-top: var(--site-space-sm);
+  }
+
+  /* No leading space on the first block of the body or of any container. */
+  .typography :is(h1, h2, h3, h4, h5, h6):first-child,
+  .typography
+    :where(
+      p,
+      ul,
+      ol,
+      dl,
+      blockquote,
+      figure,
+      pre,
+      table,
+      .table-wrap,
+      details,
+      .markdown-alert,
+      .mermaid,
+      center,
+      div,
+      iframe,
+      video,
+      picture
+    ):first-child {
+    margin-top: 0;
+  }
+
+  /* Heading anchor: a 24px icon button after the heading text, shown on
+     heading hover or keyboard focus. */
+  .typography .subheading-anchor {
+    display: inline-flex;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-left: var(--site-space-2xs);
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    border-radius: var(--site-radius-sm);
+    color: var(--site-text-secondary);
+    text-decoration: none;
+    opacity: 0;
+    transition-property: opacity, color, background-color;
+    transition-duration: var(--site-duration-fast);
+    transition-timing-function: var(--site-ease);
+  }
+
+  .typography .subheading-anchor::before {
+    content: '';
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='1.5' stroke='black'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244'/%3e%3c/svg%3e")
+      center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='1.5' stroke='black'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244'/%3e%3c/svg%3e")
+      center / contain no-repeat;
+  }
+
+  .typography :is(h1, h2, h3, h4, h5, h6):hover .subheading-anchor,
+  .typography .subheading-anchor:focus-visible {
+    opacity: 1;
+  }
+
+  .typography .subheading-anchor:hover {
+    background-color: var(--site-tint-weak);
+    color: var(--site-text-accent);
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Links: content links are accent (blue / Photon) and always underlined;
+   * colour alone is not enough against body text.
+   * ------------------------------------------------------------------------ */
+  .typography a[href]:not(.subheading-anchor) {
+    color: var(--site-text-accent);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    text-decoration-skip-ink: auto;
+    transition: color var(--site-duration-fast) var(--site-ease);
+  }
+
+  .typography a[href]:not(.subheading-anchor):hover {
+    text-decoration-thickness: 2px;
+  }
+
+  /* Image-only links (badges, linked figures): no underline under the image. */
+  .typography a[href]:has(> img:only-child) {
+    text-decoration-line: none;
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Inline elements
+   * ------------------------------------------------------------------------ */
+  /* Inline code (rehype-pretty-code wraps it in span[data-…-figure]). The
+     relative size keeps it in proportion inside headings and table cells;
+     Regular weight everywhere, also in headings. */
+  .typography code:not(pre code) {
+    padding: 0.1em 0.35em;
+    border-radius: var(--site-radius-sm);
+    background-color: var(--site-tint-weak);
+    font-family: var(--site-font-mono);
+    font-size: 0.9em;
+    font-weight: var(--site-fw-regular);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  html[data-theme='dark'] .typography code:not(pre code) {
+    background-color: var(--site-tint-strong);
+  }
+
+  .typography kbd {
+    display: inline-block;
+    padding: 0.1em 0.4em;
+    border: 1px solid var(--site-border);
+    border-radius: var(--site-radius-sm);
+    background-color: var(--site-surface-card);
+    box-shadow: var(--site-shadow-xs);
+    color: var(--site-text-primary);
+    font-family: var(--site-font-mono);
+    font-size: var(--site-fs-xs);
+    font-weight: var(--site-fw-regular);
+    line-height: var(--site-type-xs-lh);
+  }
+
+  /* Same highlight as search results (base layer): tint-strong + primary. */
+  .typography mark {
+    padding: 0 0.125em;
+    border-radius: var(--site-radius-sm);
+    background-color: var(--site-tint-strong);
+    color: var(--site-text-primary);
+  }
+
+  .typography small {
+    font-size: var(--site-fs-small);
+    line-height: var(--site-type-small-lh);
+  }
+
+  /* sub / sup and inline `style` HTML are left as authored. */
+
+  /* ---------------------------------------------------------------------------
+   * Lists
+   * ------------------------------------------------------------------------ */
+  .typography :is(ul, ol) {
+    padding-left: var(--content-list-indent);
+  }
+
+  .typography ul {
+    list-style-type: disc;
+  }
+
+  .typography ul ul {
+    list-style-type: circle;
+  }
+
+  .typography ul ul ul {
+    list-style-type: square;
+  }
+
+  .typography ol {
+    list-style-type: decimal;
+  }
+
+  .typography li::marker {
+    color: var(--site-text-secondary);
+  }
+
+  .typography li + li {
+    margin-top: var(--site-space-2xs);
+  }
+
+  /* Blocks inside a list item (loose lists, nested lists, code, tables). */
+  .typography li > * {
+    margin-top: 0;
+  }
+
+  .typography li > * + * {
+    margin-top: var(--site-space-xs);
+  }
+
+  /* Task lists: no bullet; the checkbox floats into the marker gutter, so
+     wrapped lines and the space after the box line up with the other items.
+     Drawn like the DS checkbox: radius 6, 1.5px secondary stroke, checked =
+     brand fill + Clarity tick. */
+  .typography li.task-list-item {
+    list-style-type: none;
+  }
+
+  .typography li.task-list-item input[type='checkbox'] {
+    position: relative;
+    float: left;
+    width: 1em;
+    height: 1em;
+    /* centred on the first line box */
+    margin: calc((var(--site-type-body-lh) - 1) * 0.5em) 0 0
+      calc(var(--content-list-indent) * -1);
+    appearance: none;
+    border: 1.5px solid var(--site-text-secondary);
+    border-radius: var(--site-radius-sm);
+    background-color: var(--site-surface-page);
+    cursor: default;
+    opacity: 1;
+  }
+
+  .typography li.task-list-item input[type='checkbox']:checked {
+    border-color: var(--site-surface-brand);
+    background-color: var(--site-surface-brand);
+  }
+
+  .typography li.task-list-item input[type='checkbox']:checked::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-color: var(--site-text-on-brand);
+    -webkit-mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpath d='M4 8.5l2.5 2.5L12 5.5'/%3e%3c/svg%3e")
+      center / 100% 100% no-repeat;
+    mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpath d='M4 8.5l2.5 2.5L12 5.5'/%3e%3c/svg%3e")
+      center / 100% 100% no-repeat;
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Definition lists
+   * ------------------------------------------------------------------------ */
+  .typography dt {
+    font-weight: var(--site-fw-semibold);
+  }
+
+  .typography dt:not(:first-child) {
+    margin-top: var(--site-space-sm);
+  }
+
+  .typography dd {
+    margin-left: var(--content-list-indent);
+  }
+
+  .typography dt + dd {
+    margin-top: var(--site-space-3xs);
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Blockquote and rule
+   * ------------------------------------------------------------------------ */
+  .typography blockquote {
+    padding-left: var(--site-space-md);
+    border-left: 2px solid var(--site-border);
+    color: var(--site-text-secondary);
+    font-style: normal;
+  }
+
+  .typography blockquote > * + * {
+    margin-top: var(--site-space-sm);
+  }
+
+  .typography hr {
+    height: 0;
+    margin: var(--site-space-xl) 0;
+    border: 0;
+    border-top: 1px solid var(--site-border);
+  }
+
+  /* ---------------------------------------------------------------------------
+   * details / summary: DS Accordion pattern, as native <details> (works
+   * without JS). Hairlines top and bottom, no card; summary in Body Base
+   * Bold with a 12px plus / close glyph in secondary text.
+   * ------------------------------------------------------------------------ */
+  .typography details {
+    border-top: 1px solid var(--site-border);
+    border-bottom: 1px solid var(--site-border);
+  }
+
+  /* Consecutive items share one hairline, like an accordion stack. */
+  .typography details + details {
+    margin-top: 0;
+    border-top: 0;
+  }
+
+  .typography summary {
+    position: relative;
+    display: block;
+    padding: var(--site-space-sm)
+      calc(var(--site-space-lg) + var(--site-space-2xs)) var(--site-space-sm) 0;
+    color: var(--site-text-primary);
+    font-weight: var(--site-fw-semibold);
+    letter-spacing: 0.02em;
+    list-style: none;
+    cursor: pointer;
+    transition: color var(--site-duration-base) var(--site-ease);
+  }
+
+  .typography summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .typography summary::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 0;
+    width: var(--site-space-lg);
+    height: var(--site-space-lg);
+    margin-top: calc(var(--site-space-lg) / -2);
+    background-color: var(--site-text-secondary);
+    -webkit-mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.25' stroke-linecap='round'%3e%3cpath d='M6 .75v10.5M.75 6h10.5'/%3e%3c/svg%3e")
+      center / 12px 12px no-repeat;
+    mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.25' stroke-linecap='round'%3e%3cpath d='M6 .75v10.5M.75 6h10.5'/%3e%3c/svg%3e")
+      center / 12px 12px no-repeat;
+  }
+
+  .typography details[open] > summary::after {
+    -webkit-mask-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.25' stroke-linecap='round'%3e%3cpath d='M1.5 1.5l9 9M10.5 1.5l-9 9'/%3e%3c/svg%3e");
+    mask-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.25' stroke-linecap='round'%3e%3cpath d='M1.5 1.5l9 9M10.5 1.5l-9 9'/%3e%3c/svg%3e");
+  }
+
+  @media (hover: hover) {
+    .typography summary:hover {
+      color: var(--site-text-accent);
+    }
+  }
+
+  .typography details[open] > summary {
+    padding-bottom: var(--site-space-2xs);
+  }
+
+  .typography details > summary + * {
+    margin-top: 0;
+  }
+
+  .typography details[open] > :last-child {
+    margin-bottom: var(--site-space-md);
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Images and embeds. In Dark, images sit on a Clarity panel so artwork
+   * drawn for light backgrounds (alpha PNGs, transparent SVGs) stays legible;
+   * they are never inverted.
+   * ------------------------------------------------------------------------ */
+  .typography :is(img, video, iframe) {
+    max-width: 100%;
+  }
+
+  .typography :is(img, video) {
+    height: auto;
+  }
+
+  .typography iframe {
+    border: 0;
+    border-radius: var(--site-radius-lg);
+  }
+
+  html[data-theme='dark'] .typography img {
+    padding: var(--site-space-2xs);
+    border-radius: var(--site-radius-lg);
+    background-color: var(--site-clarity);
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Code blocks (rehype-pretty-code, shiki github-light / github-dark: an
+   * accepted exception to the token-only rule). Card surface + hairline,
+   * radius 12, Chivo Mono 14/1.6. In Dark the block sits on the page surface.
+   * The two github-* token colours under 4.5:1 on these surfaces (light
+   * orange, dark comments) are remapped in content-collections.ts.
+   * ------------------------------------------------------------------------ */
+  .typography figure[data-rehype-pretty-code-figure] {
+    position: relative;
+  }
+
+  .typography pre {
+    overflow-x: auto;
+    padding: var(--site-space-sm) 0;
+    border: 1px solid var(--site-border);
+    border-radius: var(--site-radius-lg);
+    background-color: var(--site-surface-card);
+    color: var(--site-text-primary);
+    font-family: var(--site-font-mono);
+    font-size: var(--site-fs-small);
+    font-weight: var(--site-fw-regular);
+    line-height: 1.6;
+    letter-spacing: 0;
+    white-space: pre;
+    tab-size: 4;
+  }
+
+  html[data-theme='dark'] .typography pre {
+    background-color: var(--site-surface-page);
+  }
+
+  /* Chivo Mono has no box-drawing glyphs (U+2500–259F). Per-glyph fallback
+     mixes advance widths and breaks ASCII diagrams and trees, so blocks that
+     contain them (pre[data-box-drawing], lib/rehype-box-drawing.ts) use one
+     system mono that has the whole set (Menlo in Chrome on macOS). The code
+     element carries its own font from the base layer, so it is set too. */
+  .typography pre[data-box-drawing],
+  .typography pre[data-box-drawing] code {
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono',
+      monospace;
+  }
+
+  /* Lines span the full scroll width, so highlighted lines fill the row. */
+  .typography pre > code {
+    display: grid;
+    min-width: 100%;
+    width: max-content;
+    font-size: inherit;
+  }
+
+  .typography pre [data-line] {
+    padding: 0 var(--site-space-md);
+  }
+
+  /* Raw <pre> without line spans (raw HTML in markdown). */
+  .typography pre:not(:has([data-line])) {
+    padding-inline: var(--site-space-md);
+  }
+
+  .typography pre :is([data-highlighted-line], .line--highlighted) {
+    background-color: var(--site-tint-strong);
+  }
+
+  .typography :is([data-highlighted-chars], .word--highlighted) {
+    padding: 0.1em 0.2em;
+    border-radius: var(--site-radius-sm);
+    background-color: var(--site-tint-strong);
+  }
+
+  /* Shiki dual theme (keepBackground: false): token colours only. */
+  .typography code[data-theme],
+  .typography code[data-theme] span {
+    color: var(--shiki-light);
+  }
+
+  html[data-theme='dark'] .typography code[data-theme],
+  html[data-theme='dark'] .typography code[data-theme] span {
+    color: var(--shiki-dark);
+  }
+
+  /* Copy button (lib/rehype-copy-code.ts; click handled in
+     components/markdown.tsx). Bordered, radius sm, Body XS in secondary
+     text; shown on block hover, on focus and while "Copied" is displayed. */
+  .typography .copy-code {
+    position: absolute;
+    top: var(--site-space-xs);
+    right: var(--site-space-xs);
+    display: inline-flex;
+    height: var(--content-copy-code-h);
+    padding: 0 var(--site-space-xs);
+    align-items: center;
+    border: 1px solid var(--site-border);
+    border-radius: var(--site-radius-sm);
+    background-color: var(--site-surface-page);
+    color: var(--site-text-secondary);
+    font-family: var(--site-font-sans);
+    font-size: var(--site-fs-xs);
+    font-weight: var(--site-fw-regular);
+    line-height: var(--site-type-xs-lh);
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    opacity: 0;
+    transition-property: opacity, color;
+    transition-duration: var(--site-duration-fast);
+    transition-timing-function: var(--site-ease);
+  }
+
+  .typography figure[data-rehype-pretty-code-figure]:hover .copy-code,
+  .typography .copy-code:focus-visible,
+  .typography .copy-code[data-copied] {
+    opacity: 1;
+  }
+
+  .typography .copy-code:hover,
+  .typography .copy-code[data-copied] {
+    background-image: linear-gradient(
+      var(--site-tint-weak),
+      var(--site-tint-weak)
+    );
+    color: var(--site-text-primary);
+  }
+
+  /* Touch: the button is always shown, so the block reserves a strip above
+     the first line for it (inset + button + the same inset below); no line
+     can pass under it at any length or scroll position. */
+  @media (hover: none) {
+    .typography .copy-code {
+      opacity: 1;
+    }
+
+    .typography figure[data-rehype-pretty-code-figure] > pre {
+      padding-top: calc(var(--site-space-xs) * 2 + var(--content-copy-code-h));
+    }
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Tables (wrapped in div.table-wrap by lib/rehype-wrap-tables.ts): card
+   * surface, hairline, radius 12, horizontal scroll. Body Small cells, row
+   * hairlines, no zebra. Header: raised (Light) / tint-strong (Dark, where
+   * raised equals the card).
+   * ------------------------------------------------------------------------ */
+  .typography .table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--site-border);
+    border-radius: var(--site-radius-lg);
+    background-color: var(--site-surface-card);
+  }
+
+  .typography table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--site-fs-small);
+    line-height: var(--site-type-small-lh);
+    letter-spacing: 0.015em;
+  }
+
+  .typography .table-wrap > table {
+    margin: 0;
+  }
+
+  .typography :is(th, td) {
+    padding: var(--site-space-xs) var(--site-space-sm);
+    border-bottom: 1px solid var(--site-border);
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .typography table > :last-child > tr:last-child > :is(th, td) {
+    border-bottom: 0;
+  }
+
+  .typography th {
+    background-color: var(--site-surface-raised);
+    color: var(--site-text-primary);
+    font-weight: var(--site-fw-semibold);
+    vertical-align: bottom;
+  }
+
+  html[data-theme='dark'] .typography th {
+    background-color: var(--site-tint-strong);
+  }
+
+  /* Honour GitHub's column alignment (author CSS overrides the attribute). */
+  .typography :is(th, td)[align='left'] {
+    text-align: left;
+  }
+
+  .typography :is(th, td)[align='center'] {
+    text-align: center;
+  }
+
+  .typography :is(th, td)[align='right'] {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .typography :is(th, td) > :first-child {
+    margin-top: 0;
+  }
+
+  /* Code blocks inside cells stay compact. */
+  .typography :is(th, td) pre {
+    padding-block: var(--site-space-2xs);
+  }
+
+  /* ---------------------------------------------------------------------------
+   * GitHub alerts (remark-github-alerts; the package CSS is not loaded).
+   * Raised surface, radius 12, 3px rule in the tone colour, title in primary
+   * text with the icon in the tone colour (status colours fail as Light text).
+   * ------------------------------------------------------------------------ */
+  .typography .markdown-alert {
+    --alert-tone: var(--site-info);
+    padding: var(--site-space-md);
+    border-left: 3px solid var(--alert-tone);
+    border-radius: var(--site-radius-lg);
+    background-color: var(--site-surface-raised);
+  }
+
+  .typography .markdown-alert-note {
+    --alert-tone: var(--site-info);
+  }
+
+  .typography .markdown-alert-tip {
+    --alert-tone: var(--site-success);
+  }
+
+  .typography .markdown-alert-warning {
+    --alert-tone: var(--site-warning);
+  }
+
+  .typography .markdown-alert-caution {
+    --alert-tone: var(--site-danger);
+  }
+
+  /* No DS status for "important": brand purple, rule and icon only. */
+  .typography .markdown-alert-important {
+    --alert-tone: var(--site-purple);
+  }
+
+  .typography .markdown-alert > * + * {
+    margin-top: var(--site-space-sm);
+  }
+
+  .typography .markdown-alert > .markdown-alert-title + * {
+    margin-top: var(--site-space-2xs);
+  }
+
+  .typography .markdown-alert-title {
+    display: flex;
+    max-width: none;
+    align-items: center;
+    gap: var(--site-space-2xs);
+    color: var(--site-text-primary);
+    font-size: var(--site-fs-small);
+    font-weight: var(--site-fw-semibold);
+    line-height: var(--site-type-small-bold-lh);
+    letter-spacing: 0.015em;
+  }
+
+  .typography .markdown-alert-title .octicon {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    background-color: var(--alert-tone);
+    -webkit-mask: var(--oct-icon) center / 100% 100% no-repeat;
+    mask: var(--oct-icon) center / 100% 100% no-repeat;
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Footnotes: hairline above, Body XS, backrefs in accent.
+   * ------------------------------------------------------------------------ */
+  /* [href] in these selectors lifts them over the base content-link rules
+     (0,3,1 / 0,4,1 on hover), which would otherwise underline every ref. */
+  .typography sup > a[href][data-footnote-ref] {
+    padding: 0 0.1em;
+    text-decoration-line: none;
+  }
+
+  .typography sup > a[href][data-footnote-ref]:hover {
+    text-decoration-line: underline;
+  }
+
+  .typography section.footnotes {
+    margin-top: var(--site-space-2xl);
+    padding-top: var(--site-space-md);
+    border-top: 1px solid var(--site-border);
+    color: var(--site-text-secondary);
+    font-size: var(--site-fs-xs);
+    font-weight: var(--site-fw-regular);
+    line-height: var(--site-type-xs-lh);
+    letter-spacing: 0.02em;
+  }
+
+  /* "Footnotes" label is screen-reader only (h2.sr-only in the HTML); kept
+     hidden here too, without relying on Tailwind having emitted .sr-only. */
+  .typography section.footnotes > #footnote-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    border: 0;
+    white-space: nowrap;
+  }
+
+  .typography section.footnotes > #footnote-label + * {
+    margin-top: 0;
+  }
+
+  .typography section.footnotes :where(p, ul, ol) {
+    max-width: none;
+  }
+
+  .typography section.footnotes li {
+    scroll-margin-top: calc(var(--header-height, 0px) + var(--site-space-md));
+  }
+
+  .typography section.footnotes li:target {
+    border-radius: var(--site-radius-sm);
+    background-color: var(--site-tint-strong);
+    color: var(--site-text-primary);
+  }
+
+  .typography .footnotes a[href][data-footnote-backref] {
+    text-decoration-line: none;
+    /* ↩ as a text glyph, not the colour emoji some platforms substitute */
+    font-variant-emoji: text;
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Math (rehype-katex, MathML only; the math font is set in the base layer)
+   * ------------------------------------------------------------------------ */
+  .typography math {
+    color: inherit;
+  }
+
+  /* Display equations are a block-level span.katex > math[display=block]. */
+  .typography .katex:has(> math[display='block']) {
+    display: block;
+    margin-top: var(--site-space-md);
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block: var(--site-space-3xs);
+  }
+
+  .typography .katex:has(> math[display='block']):first-child {
+    margin-top: 0;
+  }
+
+  /* Inline formulas: MathML cannot wrap, so a long one would widen the page.
+     Each gets its own scroll box, capped at the column; a scrollbar appears
+     only when the formula is wider. inline-flex, not inline-block: an
+     inline-block scroll container takes its baseline from its bottom edge,
+     which lifts every formula off the text line, while a flex container
+     keeps the math's own baseline. The block padding keeps sub- and
+     superscripts clear of the clip; the matching negative margin keeps it
+     out of the line height. Single-line $$…$$ paragraphs are display math
+     (lib/normalize-math.ts) and use the rule above. */
+  .typography .katex:not(:has(> math[display='block'])) {
+    display: inline-flex;
+    max-width: 100%;
+    margin-block: -0.1em;
+    padding-block: 0.1em;
+    overflow-x: auto;
+    overflow-y: hidden;
+    vertical-align: baseline;
+  }
+
+  /* Formulas KaTeX could not parse show their TeX source in primary text;
+     the danger token appears only as the wavy underline (status colours are
+     never text, 06-contract). !important overrides KaTeX's inline #cc0000.
+     The title holds the parse error. */
+  .typography .katex-error {
+    color: var(--site-text-primary) !important;
+    font-family: var(--site-font-mono);
+    font-size: 0.9em;
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-color: var(--site-danger);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    cursor: help;
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Mermaid (div.mermaid[data-src], rendered and re-themed in
+   * components/markdown.tsx). Card surface, hairline, radius 12. Until the
+   * diagram renders (or without JS) the source shows as preformatted text.
+   * ------------------------------------------------------------------------ */
+  .typography .mermaid {
+    overflow-x: auto;
+    padding: var(--site-space-md);
+    border: 1px solid var(--site-border);
+    border-radius: var(--site-radius-lg);
+    background-color: var(--site-surface-card);
+    color: var(--site-text-secondary);
+    font-family: var(--site-font-mono);
+    font-size: var(--site-fs-small);
+    line-height: 1.6;
+    white-space: pre;
+  }
+
+  .typography .mermaid[data-processed] {
+    color: var(--site-text-primary);
+    font-family: var(--site-font-sans);
+    text-align: center;
+    white-space: normal;
+  }
+
+  .typography .mermaid svg {
+    display: inline-block;
+    height: auto;
+  }
+
+  /* Wide diagrams keep a minimum width (labels never below ~12px, set in
+     components/markdown.tsx) and scroll inside the card; such a card is a
+     focusable region so the keyboard can scroll it too. */
+  .typography .mermaid:focus-visible {
+    outline: 2px solid var(--ifm-color-primary);
+    outline-offset: 2px;
+  }
+}

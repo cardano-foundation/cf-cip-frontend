@@ -15,17 +15,19 @@ import remarkMath from 'remark-math'
 import remarkStripComments from './lib/remark-strip-comments'
 import remarkGithubAlerts from 'remark-github-alerts'
 import rehypeKatex from 'rehype-katex'
-// @ts-ignore
-import remarkMermaid from 'remark-mermaid'
+import { visit } from 'unist-util-visit'
+import type { Root as MdastRoot } from 'mdast'
 import remarkRemoveToc from './lib/remark-remove-toc'
 import remarkRelativeLinks from './lib/remark-relative-links'
 import remarkLinkMentions from './lib/remark-link-mentions'
 import rehypeRelativeImages from './lib/rehype-relative-images'
 import rehypeUniqueIds from './lib/rehype-unique-ids'
 import rehypeCopyCode from './lib/rehype-copy-code'
+import rehypeWrapTables from './lib/rehype-wrap-tables'
+import rehypeBoxDrawing from './lib/rehype-box-drawing'
 import { getHighlighter } from './lib/highlighter'
+import type { ShikiTransformer } from 'shiki'
 import { normalizeLinkEntries } from './lib/link-entries'
-import { statusBadgeColor } from './lib/status'
 import { annexParam, isMovedStub } from './lib/annex-slug'
 import { normalizeMath } from './lib/normalize-math'
 
@@ -87,6 +89,44 @@ type NodeType = {
   }
 }
 
+// ```mermaid fences become div.mermaid, with the source both as escaped text
+// (shown until the diagram renders, and without JS) and in data-src, which
+// components/markdown.tsx renders from and re-renders on theme change.
+// remark-mermaid emitted the source as raw HTML, so a '<ip:port>' in a
+// diagram was parsed as a tag and dropped from the source.
+const remarkMermaidBlocks = () => (tree: MdastRoot) => {
+  visit(tree, 'code', (node, index, parent) => {
+    if (node.lang !== 'mermaid' || !parent || index === undefined) return
+    const source = node.value.trim()
+    parent.children[index] = {
+      type: 'paragraph',
+      children: [],
+      data: {
+        hName: 'div',
+        hProperties: { className: ['mermaid'], dataSrc: source },
+        hChildren: [{ type: 'text', value: source }],
+      },
+    }
+  })
+}
+
+// Two github-* token colours fall below 4.5:1 on the code surfaces in
+// content.css: light orange (variables) on #fff is 3.49:1, dark comments on
+// Obsidian are 4.12:1. Replacements are keyed per theme (github-light
+// comments pass at 4.82:1) and by lowercase hex, which is how shiki looks
+// them up. rehype-pretty-code drops a top-level colorReplacements option, so
+// this transformer sets it on each highlight call. The hex values are the
+// accepted shiki-theme exception to the token-only rule.
+const tokenContrast: ShikiTransformer = {
+  name: 'cip-token-contrast',
+  preprocess(_code, options) {
+    options.colorReplacements = {
+      'github-light': { '#e36209': '#b34d00' }, // 5.28:1 on #fff
+      'github-dark': { '#6a737d': '#8b949e' }, // 6.45:1 on #000629
+    }
+  },
+}
+
 type CompileContext = Parameters<typeof compileMarkdown>[0]
 type CompileDocument = Parameters<typeof compileMarkdown>[1]
 
@@ -108,7 +148,7 @@ const renderMarkdown = (
         remarkRemoveToc,
         [remarkRelativeLinks, { sourceDir: doc._meta.directory }],
         [remarkLinkMentions, { sourceDir: doc._meta.directory }],
-        [remarkMermaid, { simple: true }],
+        remarkMermaidBlocks,
       ],
       rehypePlugins: [
         // MathML only: browsers render it natively, and the default
@@ -152,9 +192,14 @@ const renderMarkdown = (
             onVisitHighlightedWord(node: NodeType) {
               node.properties.className = ['word--highlighted']
             },
+            transformers: [tokenContrast],
           },
         ],
+        // Code blocks with box-drawing characters get a mono stack that has them
+        rehypeBoxDrawing,
         rehypeCopyCode,
+        // Each table in a div.table-wrap scroll container (border, radius)
+        rehypeWrapTables,
       ],
       allowDangerousHtml: true,
     },
@@ -220,7 +265,6 @@ const cip = defineCollection({
       Discussions: discussions,
       'Solution To': solutionTo,
       Updated: updatedDate(doc, dirName),
-      statusBadgeColor: statusBadgeColor(doc.Status),
       slug: dirName,
       slugAsParams: doc._meta.path,
       html, // Add the compiled HTML
@@ -323,7 +367,6 @@ const cps = defineCollection({
       Discussions: discussions,
       'Proposed Solutions': proposedSolutions,
       Updated: updatedDate(doc, dirName),
-      statusBadgeColor: statusBadgeColor(doc.Status),
       slug: dirName,
       slugAsParams: doc._meta.path,
       html, // Add the compiled HTML

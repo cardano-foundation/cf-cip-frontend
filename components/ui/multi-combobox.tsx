@@ -5,12 +5,14 @@ import {
   forwardRef,
   useCallback,
   useEffect,
+  useId,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from 'react'
 import { ChevronsUpDown, Check, Search, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Tag } from '@/components/ui/tag'
 import { Input } from '@/components/ui/input'
 import {
   Popover,
@@ -51,6 +53,15 @@ export const MultiCombobox = forwardRef<
     const [search, setSearch] = useState('')
     const [selectedIndex, setSelectedIndex] = useState(0)
     const listRef = useRef<HTMLDivElement>(null)
+    const triggerRef = useRef<HTMLButtonElement>(null)
+    const inputRef = useRef<HTMLInputElement>(null)
+    // Callers (the palette's Cmd+Shift+C / S) click the trigger through ref
+    useImperativeHandle(ref, () => triggerRef.current as HTMLButtonElement)
+
+    // The search field is the combobox; the options are a listbox it points
+    // into with aria-activedescendant, so DOM focus stays in the field
+    const listboxId = useId()
+    const optionId = (index: number) => `${listboxId}-opt-${index}`
 
     const selectedOptions = options.filter((option) =>
       value.includes(option.value),
@@ -72,28 +83,19 @@ export const MultiCombobox = forwardRef<
         setSearch('')
         setSelectedIndex(0)
       } else {
-        const searchInput = document.querySelector(
-          '[data-multi-combobox-search]',
-        ) as HTMLInputElement
-        if (searchInput) {
-          setTimeout(() => searchInput.focus(), 0)
-        }
+        const timer = setTimeout(() => inputRef.current?.focus(), 0)
+        return () => clearTimeout(timer)
       }
     }, [open])
 
+    // No `behavior`: the ScrollArea viewport is smooth unless reduced motion
     useEffect(() => {
       if (selectedIndex >= 0 && open) {
-        const selectedElement = document.querySelector(
-          `[data-multi-combobox-item="${selectedIndex}"]`,
-        )
-        if (selectedElement) {
-          selectedElement.scrollIntoView({
-            behavior: 'smooth',
-            block: 'nearest',
-          })
-        }
+        document
+          .getElementById(`${listboxId}-opt-${selectedIndex}`)
+          ?.scrollIntoView({ block: 'nearest' })
       }
-    }, [selectedIndex, open])
+    }, [selectedIndex, open, listboxId])
 
     const handleSelect = useCallback(
       (optionValue: string) => {
@@ -138,7 +140,11 @@ export const MultiCombobox = forwardRef<
             }
             break
           case 'Escape':
+            // preventDefault keeps the palette / popover Escape handlers from
+            // also acting. Focus the trigger before the field unmounts, or
+            // focus falls to <body>.
             e.preventDefault()
+            triggerRef.current?.focus()
             handleOpenChange(false)
             break
         }
@@ -159,32 +165,55 @@ export const MultiCombobox = forwardRef<
     return (
       <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger>
-          <Button
-            ref={ref}
-            variant="outline"
-            role="combobox"
+          {/* DS select field: Input look (page surface, hairline, radius md) */}
+          {/* Opens a dialog that holds the editable combobox (the search
+              field), so this is a plain disclosure button */}
+          <button
+            ref={triggerRef}
+            type="button"
             aria-expanded={open}
+            aria-haspopup="dialog"
+            aria-label={
+              selectedOptions.length > 0
+                ? `${placeholder}: ${selectedOptions.map((o) => o.label).join(', ')}`
+                : placeholder
+            }
             className={cn(
-              'bg-background !flex h-8 !w-full min-w-0 justify-between',
+              'flex h-10 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md border border-border bg-page px-3 text-body-sm font-normal text-foreground transition-colors duration-(--site-duration-fast) ease-site hover:border-ring focus-visible:outline-offset-0 aria-expanded:border-ring',
               className,
             )}
           >
             <span className="truncate">{getDisplayText()}</span>
-            <ChevronsUpDown className="ml-2 size-4 opacity-50" />
-          </Button>
+            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+          </button>
         </PopoverTrigger>
-        <PopoverContent className="p-0">
+        <PopoverContent
+          matchTriggerWidth
+          aria-label={`${placeholder} filter`}
+          className="p-0"
+        >
           <Command>
             {/* Search Input */}
-            <div className="border-b px-3 py-2">
+            <div className="border-b p-2">
               <div className="relative">
-                <Search className="absolute top-1/2 left-2 h-4 w-4 -translate-y-1/2 opacity-50" />
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  ref={inputRef}
                   placeholder="Search..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  className="placeholder:text-muted-foreground bg-background h-8 w-full border pr-2 pl-8 text-sm focus-visible:ring-1"
+                  aria-label={`Search ${placeholder.toLowerCase()}`}
+                  role="combobox"
+                  aria-expanded={true}
+                  aria-controls={listboxId}
+                  aria-autocomplete="list"
+                  aria-activedescendant={
+                    filteredOptions[selectedIndex]
+                      ? optionId(selectedIndex)
+                      : undefined
+                  }
+                  className="h-9 w-full pr-3 pl-9 sm:text-body-sm"
                   data-multi-combobox-search
                 />
               </div>
@@ -193,37 +222,51 @@ export const MultiCombobox = forwardRef<
             <ScrollArea className="h-[200px]" maskHeight={0}>
               <CommandList
                 ref={listRef}
-                className="max-h-none overflow-visible p-2"
+                id={listboxId}
+                role="listbox"
+                aria-multiselectable="true"
+                aria-label={placeholder}
+                className="max-h-none overflow-visible p-1"
               >
-                {filteredOptions.length === 0 && search ? (
-                  <div className="text-muted-foreground py-6 text-center text-sm">
-                    No results found.
-                  </div>
-                ) : (
-                  filteredOptions.map((opt, index) => (
+                {filteredOptions.map((opt, index) => {
+                  const checked = value.includes(opt.value)
+                  return (
                     <CommandItem
                       key={opt.value}
+                      id={optionId(index)}
+                      role="option"
+                      aria-selected={checked}
+                      // Focus stays in the search field (activedescendant);
+                      // Tab leaves the panel instead of walking every option
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
                       onSelect={() => handleSelect(opt.value)}
+                      active={index === selectedIndex}
                       className={cn(
-                        'mb-1 cursor-pointer rounded-md px-2 py-2 last:mb-0',
-                        index === selectedIndex &&
-                          'bg-accent text-accent-foreground',
+                        'mb-0.5 gap-2 last:mb-0',
+                        checked && 'font-semibold',
                       )}
-                      data-multi-combobox-item={index}
                     >
                       <Check
+                        aria-hidden="true"
                         className={cn(
-                          'mr-2 size-4',
-                          value.includes(opt.value)
-                            ? 'opacity-100'
-                            : 'opacity-0',
+                          'size-4 shrink-0 text-accent-text',
+                          checked ? 'opacity-100' : 'opacity-0',
                         )}
                       />
-                      {opt.label}
+                      <span className="min-w-0 truncate">{opt.label}</span>
                     </CommandItem>
-                  ))
-                )}
+                  )
+                })}
               </CommandList>
+              {/* Outside the listbox (a listbox holds options only) */}
+              <div role="status">
+                {filteredOptions.length === 0 && search && (
+                  <div className="py-6 text-center text-body-sm text-muted-foreground">
+                    No results found.
+                  </div>
+                )}
+              </div>
             </ScrollArea>
 
             {/* Selected items display */}
@@ -231,21 +274,28 @@ export const MultiCombobox = forwardRef<
               <div className="border-t p-2">
                 <div className="flex flex-wrap gap-1">
                   {selectedOptions.map((option) => (
-                    <div
+                    <Tag
                       key={option.value}
-                      className="bg-muted text-muted-foreground flex items-center gap-1 rounded px-2 py-1 text-xs"
+                      variant="filled"
+                      size="sm"
+                      className="pr-1"
                     >
-                      <span>{option.label}</span>
+                      <span className="truncate">{option.label}</span>
                       <button
+                        type="button"
+                        aria-label={`Remove ${option.label}`}
                         onClick={(e) => {
                           e.stopPropagation()
                           handleSelect(option.value)
+                          // The tag (and this button) unmounts: keep focus
+                          // in the panel
+                          inputRef.current?.focus()
                         }}
-                        className="hover:text-foreground ring-offset-background focus:ring-ring ml-1 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-none"
+                        className="grid size-4 cursor-pointer place-items-center rounded-full hover:bg-(--site-border-on-inverse) focus-visible:outline-on-brand"
                       >
-                        <X className="h-3 w-3" />
+                        <X className="size-3" />
                       </button>
-                    </div>
+                    </Tag>
                   ))}
                 </div>
               </div>

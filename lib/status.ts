@@ -1,21 +1,41 @@
-// Badge classes per document status. Shared by the content collections and
-// the client, so the class strings need not be shipped once per document.
-export function statusBadgeColor(status: string): string {
-  // Statuses may carry a reason, e.g. 'Inactive (superseded by CIP-0121)'
-  switch (status.split(' ')[0].toLowerCase()) {
+// Status handling for CIPs and CPSs. Statuses may carry a reason, e.g.
+// 'Inactive (superseded by CIP-0121)': the first word is the status.
+
+// Semantic tone of a status. Rendered by components/status-pill.tsx as the
+// colour of the dot (never of the label text: status colours fail 4.5:1 as
+// text in Light). The tone keys map to the --site-* status tokens:
+// info -> --site-info, success -> --site-success, warning -> --site-warning,
+// neutral -> --ifm-color-emphasis-500.
+export type StatusTone = 'info' | 'success' | 'warning' | 'neutral'
+
+// 'Inactive (superseded by CIP-0121)' -> 'inactive'
+export function statusKey(status: string): string {
+  return status
+    .trim()
+    .split(/[\s(:]/)[0]
+    .toLowerCase()
+}
+
+export function statusTone(status: string): StatusTone {
+  switch (statusKey(status)) {
     case 'proposed':
     case 'draft':
-      return 'bg-cf-blue-600/30 ring-cf-blue-600/30 text-blue-600'
-    case 'solved':
+      return 'info'
     case 'active':
-      return 'bg-cf-green-600/30 ring-cf-green-600/30 text-green-600'
-    case 'inactive':
-      return 'bg-cf-red-600/20 ring-cf-red-600/20 text-red-600'
+    case 'solved':
+      return 'success'
     case 'open':
-      return 'bg-cf-yellow-600/20 ring-cf-yellow-600/20 text-yellow-600'
+      return 'warning'
     default:
-      return 'bg-white/10 ring-gray-100/10 text-slate-300'
+      return 'neutral'
   }
+}
+
+// The status word alone, capitalised: 'inactive (...)' -> 'Inactive'.
+export function statusLabel(status: string): string {
+  const key = statusKey(status)
+  if (!key) return 'Unknown'
+  return key.charAt(0).toUpperCase() + key.slice(1)
 }
 
 // What a status means, from CIP-0001 (CIPs) and CIP-9999 (CPSs), and where
@@ -58,7 +78,7 @@ const STATUS_INFO: Record<
 }
 
 export function statusInfo(status: string, type: 'CIP' | 'CPS') {
-  return STATUS_INFO[type][status.split(/[\s(:]/)[0].toLowerCase()] ?? null
+  return STATUS_INFO[type][statusKey(status)] ?? null
 }
 
 // 'Inactive (superseded by CIP-0121 and CIP-0122)' -> text and document

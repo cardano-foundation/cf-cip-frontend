@@ -1,367 +1,125 @@
 @import 'tailwindcss';
-
-@plugin 'tailwindcss-animate';
 @import 'tw-animate-css';
 
-@custom-variant dark (&:is(.dark *));
+/* Design tokens (cardano.org port + site additions). The only file with hex. */
+@import './styles/tokens.css';
+/* Long-form markdown styles (.typography), owned by the content layer. */
+@import './styles/content.css';
 
-@config '../tailwind.config.js';
+/* next-themes writes data-theme="light|dark" on <html>. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
-@layer base {
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--color-gray-200, currentcolor);
-  }
-  .typography {
-    max-width: none;
-    color: var(--color-foreground);
-    word-wrap: break-word;
-    overflow-wrap: break-word;
-  }
-  .typography h1:not(.not-typography h1) {
-    scroll-margin: calc(var(--spacing) * 20);
-    font-size: var(--text-4xl);
-    line-height: var(--text-4xl--line-height);
-    font-weight: 800;
-    letter-spacing: var(--tracking-tight);
-  }
-  .typography h2:not(.not-typography h2) {
-    scroll-margin: calc(var(--spacing) * 20);
-    border-bottom: 1px solid var(--color-border);
-    padding-bottom: calc(var(--spacing) * 2);
-    font-size: var(--text-3xl);
-    line-height: var(--text-3xl--line-height);
-    font-weight: 600;
-    letter-spacing: var(--tracking-tight);
-    margin-top: calc(var(--spacing) * 12);
-  }
-  .typography h2:not(.not-typography h2):first-child {
-    margin-top: 0;
-  }
-  .typography h3:not(.not-typography h3) {
-    scroll-margin: calc(var(--spacing) * 20);
-    font-size: var(--text-2xl);
-    line-height: var(--text-2xl--line-height);
-    font-weight: 600;
-    letter-spacing: var(--tracking-tight);
-    margin-top: calc(var(--spacing) * 12);
-  }
-  .typography h3:not(.not-typography h3):first-child {
-    margin-top: 0;
-  }
-  .typography h4:not(.not-typography h4) {
-    scroll-margin: calc(var(--spacing) * 20);
-    font-size: var(--text-xl);
-    line-height: var(--text-xl--line-height);
-    font-weight: 600;
-    letter-spacing: var(--tracking-tight);
-    margin-top: calc(var(--spacing) * 12);
-  }
-  .typography h4:not(.not-typography h4):first-child {
-    margin-top: 0;
-  }
-  .typography h5:not(.not-typography h5) {
-    scroll-margin: calc(var(--spacing) * 20);
-    font-size: var(--text-lg);
-    line-height: var(--text-lg--line-height);
-    font-weight: 600;
-    letter-spacing: var(--tracking-tight);
-    margin-top: calc(var(--spacing) * 12);
-  }
-  .typography h5:not(.not-typography h5):first-child {
-    margin-top: 0;
-  }
-  .typography h6:not(.not-typography h6) {
-    scroll-margin: calc(var(--spacing) * 20);
-    font-size: var(--text-base);
-    line-height: var(--text-base--line-height);
-    font-weight: 600;
-    letter-spacing: var(--tracking-tight);
-    margin-top: calc(var(--spacing) * 12);
-  }
-  .typography h6:not(.not-typography h6):first-child {
-    margin-top: 0;
-  }
-  .typography h1:not(.not-typography h1) + p,
-  .typography h2:not(.not-typography h2) + p,
-  .typography h3:not(.not-typography h3) + p,
-  .typography h4:not(.not-typography h4) + p,
-  .typography h5:not(.not-typography h5) + p,
-  .typography h6:not(.not-typography h6) + p {
-    margin-top: 0;
-  }
-  .typography p:not(.not-typography p) {
-    line-height: 1.75;
-  }
-  .typography p:not(.not-typography p):not(:first-child) {
-    margin-top: calc(var(--spacing) * 6);
-  }
-  .typography li:not(.not-typography li) {
-    line-height: 1.75;
-  }
-  .typography a:not(.not-typography a) {
-    font-weight: 500;
-    color: var(--color-primary);
-    text-decoration: underline;
-    text-underline-offset: var(--spacing);
-  }
-  .typography blockquote:not(.not-typography blockquote) {
-    margin-top: calc(var(--spacing) * 6);
-    border-left: 2px solid var(--color-border);
-    padding-left: calc(var(--spacing) * 6);
-    font-style: italic;
-  }
-  .typography table:not(.not-typography table) {
-    margin-top: calc(var(--spacing) * 6);
-    margin-bottom: calc(var(--spacing) * 6);
-    width: 100%;
-    overflow-y: auto;
-  }
-  .typography table:not(.not-typography table) thead tr {
-    margin: 0;
-    border-top: 1px solid var(--color-border);
-    padding: 0;
-  }
-  .typography table:not(.not-typography table) thead tr:nth-child(even) {
-    background-color: var(--color-muted);
-  }
-  .typography table:not(.not-typography table) th {
-    border: 1px solid var(--color-border);
-    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
-    text-align: left;
-    font-weight: 700;
-  }
-  .typography table:not(.not-typography table) th[align='center'] {
-    text-align: center;
-  }
-  .typography table:not(.not-typography table) th[align='right'] {
-    text-align: right;
-  }
-  .typography table:not(.not-typography table) tbody tr {
-    margin: 0;
-    border-top: 1px solid var(--color-border);
-    padding: 0;
-  }
-  .typography table:not(.not-typography table) tbody tr:nth-child(even) {
-    background-color: var(--color-muted);
-  }
-  .typography table:not(.not-typography table) td {
-    border: 1px solid var(--color-border);
-    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
-    text-align: left;
-  }
-  .typography table:not(.not-typography table) td[align='center'] {
-    text-align: center;
-  }
-  .typography table:not(.not-typography table) td[align='right'] {
-    text-align: right;
-  }
-  .typography ul:not(.not-typography ul) {
-    margin-top: calc(var(--spacing) * 6);
-    margin-left: calc(var(--spacing) * 6);
-    list-style: disc;
-  }
-  .typography ul:not(.not-typography ul) > li {
-    margin-top: calc(var(--spacing) * 2);
-  }
-  .typography ul:not(.not-typography ul) p {
-    margin-top: 0;
-    margin-bottom: 0;
-    display: inline;
-  }
-  .typography ol:not(.not-typography ol) {
-    margin-top: calc(var(--spacing) * 6);
-    margin-left: calc(var(--spacing) * 6);
-    list-style: decimal;
-  }
-  .typography ol:not(.not-typography ol) > li {
-    margin-top: calc(var(--spacing) * 2);
-  }
-  .typography ol:not(.not-typography ol) p {
-    margin-top: 0;
-    margin-bottom: 0;
-    display: inline;
-  }
-  .typography pre:not(.not-typography pre) {
-    background-color: var(--color-muted);
-    border-radius: calc(var(--radius) - 2px);
-    padding: calc(var(--spacing) * 4);
-    margin-top: calc(var(--spacing) * 6);
-    margin-bottom: calc(var(--spacing) * 6);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--line-height);
-    overflow-x: auto;
-    white-space: pre;
-  }
-  .typography code:not(pre code):not(.not-typography code) {
-    position: relative;
-    border-radius: var(--radius);
-    background-color: var(--color-muted);
-    padding: calc(var(--spacing) * 0.2) calc(var(--spacing) * 0.3);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--line-height);
-    font-weight: 600;
-  }
-  .typography .lead:not(.not-typography .lead) {
-    font-size: var(--text-xl);
-    line-height: var(--text-xl--line-height);
-    color: var(--color-muted-foreground);
-  }
-  .typography .large:not(.not-typography .large) {
-    font-size: var(--text-lg);
-    line-height: var(--text-lg--line-height);
-    font-weight: 600;
-  }
-  .typography .small:not(.not-typography .small) {
-    font-size: var(--text-sm);
-    line-height: 1;
-    font-weight: 500;
-  }
-  .typography .muted:not(.not-typography .muted) {
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--line-height);
-    color: var(--color-muted-foreground);
-  }
-  .typography img:not(.not-typography img),
-  .typography picture:not(.not-typography picture),
-  .typography video:not(.not-typography video) {
-    margin-top: calc(var(--spacing) * 6);
-    margin-bottom: calc(var(--spacing) * 6);
-  }
-  .typography picture > img:not(.not-typography picture > img) {
-    margin-top: 0;
-    margin-bottom: 0;
-  }
-  .typography kbd:not(.not-typography kbd) {
-    border-radius: calc(var(--radius) - 2px);
-    background-color: var(--color-muted);
-    padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 1.5);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--line-height);
-    font-weight: 600;
-  }
-  .typography hr {
-    margin-top: calc(var(--spacing) * 10);
-    margin-bottom: calc(var(--spacing) * 10);
-  }
-  .typography dl:not(.not-typography dl) {
-    margin-top: calc(var(--spacing) * 6);
-    margin-bottom: calc(var(--spacing) * 6);
-  }
-  .typography dl:not(.not-typography dl) dt {
-    font-weight: 600;
-    margin-top: calc(var(--spacing) * 6);
-    letter-spacing: var(--tracking-tight);
-  }
-  .typography dl:not(.not-typography dl) dt:first-child {
-    margin-top: 0;
-  }
-  .typography details:not(.not-typography details) {
-    margin-top: calc(var(--spacing) * 6);
-  }
-  .typography details:not(.not-typography details) summary {
-    cursor: pointer;
-    font-weight: 600;
-    margin-top: calc(var(--spacing) * 6);
-    letter-spacing: var(--tracking-tight);
-  }
-  .typography details:not(.not-typography details) p:first-of-type {
-    margin-top: calc(var(--spacing) * 2);
-  }
-  .typography mark:not(.not-typography mark) {
-    background-color: var(--color-yellow-300);
-  }
-  .typography small:not(.not-typography small) {
-    font-size: var(--text-xs);
-    line-height: 1;
-  }
-
-  /* GitHub-style heading anchor links */
-  .typography h1:not(.not-typography h1),
-  .typography h2:not(.not-typography h2),
-  .typography h3:not(.not-typography h3),
-  .typography h4:not(.not-typography h4),
-  .typography h5:not(.not-typography h5),
-  .typography h6:not(.not-typography h6) {
-    position: relative;
-    display: flex;
-    align-items: center;
-    flex-wrap: nowrap;
-  }
-
-  .typography .subheading-anchor {
-    opacity: 0;
-    transition: opacity 0.2s ease;
-    text-decoration: none !important;
-    color: var(--color-muted-foreground);
-    font-weight: normal;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin-left: 0.5rem;
-    width: 1.5rem;
-    height: 1.5rem;
-    font-size: 0.875rem;
-    line-height: 1;
-    border-radius: 0.25rem;
-    box-sizing: border-box;
-    flex-shrink: 0;
-  }
-
-  .typography .subheading-anchor::before {
-    content: '';
-    display: inline-block;
-    width: 1rem;
-    height: 1rem;
-    mask-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='1.5' stroke='black'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244'/%3e%3c/svg%3e");
-    -webkit-mask-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='1.5' stroke='black'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244'/%3e%3c/svg%3e");
-    mask-size: contain;
-    -webkit-mask-size: contain;
-    mask-repeat: no-repeat;
-    -webkit-mask-repeat: no-repeat;
-    mask-position: center;
-    -webkit-mask-position: center;
-    background-color: currentColor;
-  }
-
-  .typography .subheading-anchor:hover {
-    color: var(--color-primary);
-    background-color: var(--color-accent);
-  }
-
-  .typography h1:hover .subheading-anchor,
-  .typography h2:hover .subheading-anchor,
-  .typography h3:hover .subheading-anchor,
-  .typography h4:hover .subheading-anchor,
-  .typography h5:hover .subheading-anchor,
-  .typography h6:hover .subheading-anchor {
-    opacity: 1;
-  }
-
-  /* Focus state for accessibility */
-  .typography .subheading-anchor:focus {
-    opacity: 1;
-    outline: 2px solid var(--color-ring);
-    outline-offset: 2px;
-  }
-
-  @media (min-width: 1024px) {
-    .typography h1:not(.not-typography h1) {
-      font-size: var(--text-5xl);
-      line-height: var(--text-5xl--line-height);
-    }
-  }
+/* =============================================================================
+ * shadcn bridge. shadcn/ui components read these names; each one points at a
+ * semantic --site-* token, so Light/Dark follow the token blocks and nothing
+ * here needs a dark override. No colour values: tokens only.
+ * ========================================================================== */
+:root {
+  --background: var(--site-surface-page);
+  --foreground: var(--site-text-primary);
+  --card: var(--site-surface-card);
+  --card-foreground: var(--site-text-primary);
+  --popover: var(--site-surface-card);
+  --popover-foreground: var(--site-text-primary);
+  --primary: var(--site-surface-brand);
+  --primary-foreground: var(--site-text-on-brand);
+  --secondary: var(--site-text-primary);
+  --secondary-foreground: var(--site-surface-page);
+  --muted: var(--site-surface-raised);
+  --muted-foreground: var(--site-text-secondary);
+  --accent: var(--site-tint-weak);
+  --accent-foreground: var(--site-text-primary);
+  --destructive: var(--site-danger);
+  --destructive-foreground: var(--site-text-on-brand);
+  --border: var(--site-border);
+  --input: var(--site-border);
+  --ring: var(--ifm-color-primary);
+  --sidebar: var(--site-surface-page);
+  --sidebar-foreground: var(--site-text-primary);
+  --sidebar-primary: var(--site-surface-brand);
+  --sidebar-primary-foreground: var(--site-text-on-brand);
+  --sidebar-accent: var(--site-tint-strong);
+  --sidebar-accent-foreground: var(--site-text-primary);
+  --sidebar-border: var(--site-border);
+  --sidebar-ring: var(--ifm-color-primary);
 }
 
+/* =============================================================================
+ * Tailwind theme. `inline` so utilities reference the token directly and
+ * follow the theme switch. See 06-contract for which utility to use where.
+ * ========================================================================== */
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* No Tailwind palette (blue-500, gray-200, white, black, ...): only the
+     semantic colours below exist, so a stray hue class generates nothing. */
+  --color-*: initial;
+
+  /* Fonts (stacks defined in tokens.css) */
+  --font-sans: var(--site-font-sans);
+  --font-mono: var(--site-font-mono);
+
+  /* lg = the cardano.org primary breakpoint: `lg:` starts at 997px, pairing
+     with the `max-width: 996px` Mobile type block in tokens.css (as in
+     cardano-org), so `max-lg:` (< 997px) matches the Mobile token range
+     exactly. sm / md / xl / 2xl keep the Tailwind defaults. */
+  --breakpoint-lg: 62.3125rem; /* 997px */
+
+  /* Radius scale = --site-radius-*. Do not use rounded-xs/2xl/3xl. */
+  --radius-sm: var(--site-radius-sm);
+  --radius-md: var(--site-radius-md);
+  --radius-lg: var(--site-radius-lg);
+  --radius-xl: var(--site-radius-xl);
+  --radius-full: var(--site-radius-pill);
+
+  /* Shadows = --site-shadow-* (heavier in Dark). Do not use shadow-xl/2xl. */
+  --shadow-xs: var(--site-shadow-xs);
+  --shadow-sm: var(--site-shadow-sm);
+  --shadow-md: var(--site-shadow-md);
+  --shadow-lg: var(--site-shadow-lg);
+
+  /* DS type roles: text-<role> sets size, line height, tracking and weight.
+     Sizes and line heights switch to the Mobile values at <= 996px. */
+  --text-display: var(--site-fs-display);
+  --text-display--line-height: var(--site-type-display-lh);
+  --text-display--letter-spacing: var(--site-type-display-ls);
+  --text-display--font-weight: var(--site-fw-light);
+  --text-h1: var(--site-fs-h1);
+  --text-h1--line-height: var(--site-type-h1-lh);
+  --text-h1--letter-spacing: var(--site-type-h1-ls);
+  --text-h1--font-weight: var(--site-fw-light);
+  --text-h2: var(--site-fs-h2);
+  --text-h2--line-height: var(--site-type-h2-lh);
+  --text-h2--letter-spacing: var(--site-type-h2-ls);
+  --text-h2--font-weight: var(--site-fw-light);
+  --text-h3: var(--site-fs-h3);
+  --text-h3--line-height: var(--site-type-h3-lh);
+  --text-h3--letter-spacing: var(--site-type-h3-ls);
+  --text-h3--font-weight: var(--site-fw-light);
+  --text-h4: var(--site-fs-h4);
+  --text-h4--line-height: var(--site-type-h4-lh);
+  --text-h4--letter-spacing: 0em;
+  --text-h4--font-weight: var(--site-fw-light);
+  --text-h5: var(--site-fs-h5);
+  --text-h5--line-height: var(--site-type-h5-lh);
+  --text-h5--letter-spacing: 0em;
+  --text-h5--font-weight: var(--site-fw-light);
+  --text-eyebrow: var(--site-fs-eyebrow);
+  --text-eyebrow--line-height: var(--site-type-eyebrow-lh);
+  --text-eyebrow--letter-spacing: 0.04em;
+  --text-eyebrow--font-weight: var(--site-fw-light);
+  --text-body: var(--site-fs-body);
+  --text-body--line-height: var(--site-type-body-lh);
+  --text-body--letter-spacing: 0em;
+  --text-body--font-weight: var(--site-fw-light);
+  --text-body-sm: var(--site-fs-small);
+  --text-body-sm--line-height: var(--site-type-small-lh);
+  --text-body-sm--letter-spacing: 0.015em;
+  --text-body-sm--font-weight: var(--site-fw-light);
+  --text-body-xs: var(--site-fs-xs);
+  --text-body-xs--line-height: var(--site-type-xs-lh);
+  --text-body-xs--letter-spacing: 0.02em;
+  --text-body-xs--font-weight: var(--site-fw-regular);
+
+  /* shadcn colour names (bridge above) */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -377,14 +135,10 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -393,119 +147,170 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+
+  /* DS semantic colours that have no shadcn name */
+  --color-page: var(--site-surface-page);
+  --color-raised: var(--site-surface-raised);
+  --color-inverse: var(--site-surface-inverse);
+  --color-on-inverse: var(--site-text-on-inverse);
+  --color-on-inverse-secondary: var(--site-text-on-inverse-secondary);
+  --color-border-inverse: var(--site-border-on-inverse);
+  --color-brand: var(--site-surface-brand);
+  --color-on-brand: var(--site-text-on-brand);
+  --color-hero: var(--site-surface-hero);
+  --color-accent-text: var(--site-text-accent);
+  --color-tint-weak: var(--site-tint-weak);
+  --color-tint-strong: var(--site-tint-strong);
+  --color-status-info: var(--site-info);
+  --color-status-success: var(--site-success);
+  --color-status-warning: var(--site-warning);
+  --color-status-danger: var(--site-danger);
+  --color-status-neutral: var(--ifm-color-emphasis-500);
+  /* status dots with no label (sidebar rows, status key): darker in Light
+     so they reach 3:1 on the tint-strong active row */
+  --color-status-dot-info: var(--site-status-dot-info);
+  --color-status-dot-success: var(--site-status-dot-success);
+  --color-status-dot-warning: var(--site-status-dot-warning);
+  --color-status-dot-neutral: var(--site-status-dot-neutral);
+
+  /* Motion */
+  --ease-site: var(--site-ease);
 }
 
-:root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.1363 0.0364 259.201);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.1363 0.0364 259.201);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.1363 0.0364 259.201);
-  --primary: oklch(0.3919 0.1984 263.0464);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.9683 0.0069 247.8956);
-  --secondary-foreground: oklch(0.2077 0.0398 265.7549);
-  --muted: oklch(0.9683 0.0069 247.8956);
-  --muted-foreground: oklch(0.5544 0.0407 257.4166);
-  --accent: oklch(0.9683 0.0069 247.8956);
-  --accent-foreground: oklch(0.2077 0.0398 265.7549);
-  --destructive: oklch(0.6368 0.2078 25.3313);
-  --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.9288 0.0126 255.5078);
-  --input: oklch(0.9288 0.0126 255.5078);
-  --ring: oklch(0.3919 0.1984 263.0464);
-  --chart-1: oklch(0.3919 0.1984 263.0464);
-  --chart-2: oklch(0.4455 0.0374 257.2808);
-  --chart-3: oklch(0.5413 0.2466 293.009);
-  --chart-4: oklch(0.7686 0.1647 70.0804);
-  --chart-5: oklch(0.6959 0.1491 162.4796);
-  --sidebar: oklch(0.9842 0.0034 247.8575);
-  --sidebar-foreground: oklch(0.1363 0.0364 259.201);
-  --sidebar-primary: oklch(0.3919 0.1984 263.0464);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.9288 0.0126 255.5078);
-  --sidebar-accent-foreground: oklch(0.2077 0.0398 265.7549);
-  --sidebar-border: oklch(0.9288 0.0126 255.5078);
-  --sidebar-ring: oklch(0.3919 0.1984 263.0464);
-}
-
-.dark {
-  --background: oklch(0.1363 0.0364 259.201);
-  --foreground: oklch(1 0 0);
-  --card: oklch(0.1363 0.0364 259.201);
-  --card-foreground: oklch(1 0 0);
-  --popover: oklch(0.1363 0.0364 259.201);
-  --popover-foreground: oklch(1 0 0);
-  --primary: oklch(0.6231 0.188 259.8145);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.2795 0.0368 260.031);
-  --secondary-foreground: oklch(1 0 0);
-  --muted: oklch(0.2795 0.0368 260.031);
-  --muted-foreground: oklch(0.7107 0.0351 256.7878);
-  --accent: oklch(0.2795 0.0368 260.031);
-  --accent-foreground: oklch(1 0 0);
-  --destructive: oklch(0.3958 0.1331 25.723);
-  --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.2795 0.0368 260.031);
-  --input: oklch(0.2795 0.0368 260.031);
-  --ring: oklch(0.6231 0.188 259.8145);
-  --chart-1: oklch(0.6231 0.188 259.8145);
-  --chart-2: oklch(0.7107 0.0351 256.7878);
-  --chart-3: oklch(0.709 0.1592 293.5412);
-  --chart-4: oklch(0.8369 0.1644 84.4286);
-  --chart-5: oklch(0.7729 0.1535 163.2231);
-  --sidebar: oklch(0.2077 0.0398 265.7549);
-  --sidebar-foreground: oklch(1 0 0);
-  --sidebar-primary: oklch(0.6231 0.188 259.8145);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.2795 0.0368 260.031);
-  --sidebar-accent-foreground: oklch(1 0 0);
-  --sidebar-border: oklch(0.2795 0.0368 260.031);
-  --sidebar-ring: oklch(0.6231 0.188 259.8145);
-}
-
-@theme {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground font-sans;
-  }
-}
-
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-
-  body {
-    @apply bg-background text-foreground;
-  }
-
-  code[data-theme],
-  code[data-theme] span {
-    color: var(--shiki-light);
-  }
-
-  html.dark {
-    code[data-theme],
-    code[data-theme] span {
-      color: var(--shiki-dark);
-      background-color: var(--shiki-dark-bg);
+/* State layer (DS buttons and interactive tags): a 10% / 20% overlay of the
+   label colour on hover / press, drawn as an inset shadow so it also works on
+   outline and transparent controls. */
+@utility state-layer {
+  --state-layer: 0%;
+  /* transparent first, so Tailwind's no-color-mix fallback is transparent */
+  --state-layer-color: color-mix(
+    in srgb,
+    transparent calc(100% - var(--state-layer)),
+    currentColor
+  );
+  box-shadow: inset 0 0 0 100vmax var(--state-layer-color);
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: var(--site-duration-fast);
+  transition-timing-function: var(--site-ease);
+  @media (hover: hover) {
+    &:hover {
+      --state-layer: 10%;
     }
   }
+  &:active,
+  &[data-state='open'],
+  &[aria-expanded='true'] {
+    --state-layer: 20%;
+  }
 }
 
+/* DS eyebrow / label case: uppercase with +0.04em tracking. Combine with a
+   size role, e.g. `eyebrow text-body-xs` for small section labels. */
+@utility eyebrow {
+  --tw-tracking: 0.04em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* =============================================================================
+ * Base layer (the only one). Layered, so Tailwind utilities can override it.
+ * ========================================================================== */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--site-border);
+  }
+
+  html {
+    color-scheme: light;
+    background-color: var(--site-surface-page);
+    scroll-behavior: smooth;
+  }
+
+  html[data-theme='dark'] {
+    color-scheme: dark;
+  }
+
+  /* Space the fixed floating island (components/floating-island.tsx) takes
+     at the top of the viewport: top-4 (1rem) plus its 42px height (36px
+     button, 2px padding, 2px border). Page tops pad by this plus
+     --site-space-md. Update it if the island's size or offset changes. */
+  :root {
+    --island-clearance: 3.625rem;
+  }
+
+  /* Below md the sidebar is replaced by the island (bottom edge at about
+     58px): heading and footnote anchors land below it. */
+  @media (max-width: 47.99rem) {
+    :root {
+      --header-height: var(--island-clearance);
+    }
+  }
+
+  /* With the sidebar collapsed on desktop the island is shown too: same
+     anchor offset as mobile. Keyed on the desktop sidebar wrapper in
+     components/ui/sidebar.tsx. */
+  @media (min-width: 48rem) {
+    :root:has(.peer[data-state='collapsed'][data-collapsible='offcanvas']) {
+      --header-height: var(--island-clearance);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  body {
+    background-color: var(--site-surface-page);
+    color: var(--site-text-primary);
+    font-family: var(--site-font-sans);
+    font-weight: var(--site-fw-light);
+  }
+
+  /* Preflight makes these `bolder`, which from Light 300 is only 400. */
+  b,
+  strong {
+    font-weight: var(--site-fw-semibold);
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--site-font-mono);
+  }
+
+  /* Chivo has no math glyphs: KaTeX MathML uses a math font. */
+  math {
+    font-family: 'STIX Two Math', 'Cambria Math', math;
+  }
+
+  ::selection {
+    background-color: var(--site-tint-strong);
+  }
+
+  /* One highlight style everywhere (search results and markdown). */
+  mark {
+    background-color: var(--site-tint-strong);
+    color: var(--site-text-primary);
+  }
+
+  /* Global keyboard-focus baseline (cardano.org). Replaces shadcn rings. */
+  :focus-visible {
+    outline: 2px solid var(--ifm-color-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Sidebar scrollbar */
 [data-sidebar='content'] {
   scrollbar-width: thin;
-  scrollbar-color: hsl(var(--sidebar-border) / 0.5) transparent;
+  scrollbar-color: var(--site-border) transparent;
 }
 
 [data-sidebar='content']::-webkit-scrollbar {
@@ -514,54 +319,22 @@
 
 [data-sidebar='content']::-webkit-scrollbar-track {
   background: transparent;
-  border-radius: 4px;
 }
 
 [data-sidebar='content']::-webkit-scrollbar-thumb {
-  background-color: hsl(var(--sidebar-border) / 0.3);
-  border-radius: 4px;
+  background-color: var(--site-border);
+  border-radius: var(--site-radius-pill);
   border: 2px solid transparent;
   background-clip: content-box;
-  transition: background-color 0.2s ease;
+  transition: background-color var(--site-duration-base) var(--site-ease);
 }
 
 [data-sidebar='content']::-webkit-scrollbar-thumb:hover {
-  background-color: hsl(var(--sidebar-border) / 0.6);
+  background-color: var(--ifm-color-emphasis-400);
 }
 
 [data-sidebar='content']::-webkit-scrollbar-thumb:active {
-  background-color: hsl(var(--sidebar-border) / 0.8);
-}
-
-/* Custom animations for glowing button */
-@keyframes gradient-x {
-  0%,
-  100% {
-    background-size: 400% 400%;
-    background-position: left center;
-  }
-  25% {
-    background-size: 400% 400%;
-    background-position: center top;
-  }
-  50% {
-    background-size: 400% 400%;
-    background-position: right center;
-  }
-  75% {
-    background-size: 400% 400%;
-    background-position: center bottom;
-  }
-}
-
-.animate-gradient-x {
-  animation: gradient-x 8s ease infinite;
-  background-size: 400% 400%;
-}
-
-.animate-gradient-x:hover {
-  filter: brightness(1.1) saturate(1.1);
-  animation-duration: 4s;
+  background-color: var(--ifm-color-emphasis-500);
 }
 
 /* Sidebar list order from the stored sort, applied before hydration
@@ -583,38 +356,4 @@
 }
 [data-sort='updated-desc'] [data-sort-item] {
   order: var(--sort-updated-desc);
-}
-
-/* Copy button added to code blocks by lib/rehype-copy-code.ts. Plain CSS:
-   the generated content HTML is not scanned for Tailwind classes. */
-[data-rehype-pretty-code-figure] {
-  position: relative;
-}
-.copy-code {
-  position: absolute;
-  top: calc(var(--spacing) * 2);
-  right: calc(var(--spacing) * 2);
-  border: 1px solid var(--color-border);
-  border-radius: calc(var(--radius) - 4px);
-  background-color: var(--color-background);
-  color: var(--color-muted-foreground);
-  padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 2);
-  font-size: var(--text-xs);
-  line-height: var(--text-xs--line-height);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 150ms ease;
-}
-[data-rehype-pretty-code-figure]:hover .copy-code,
-.copy-code:focus-visible,
-.copy-code[data-copied] {
-  opacity: 1;
-}
-.copy-code:hover {
-  color: var(--color-foreground);
-}
-@media (hover: none) {
-  .copy-code {
-    opacity: 1;
-  }
 }

@@ -1,6 +1,5 @@
 import React from 'react'
 import type { DocSummary, SearchIndex } from '@/lib/doc-types'
-import { statusBadgeColor } from '@/lib/status'
 
 export type SearchableItem = {
   id: string
@@ -10,7 +9,6 @@ export type SearchableItem = {
   content: string
   status: string
   category: string
-  statusBadgeColor: string
   authors: string[]
   implementors: string[]
   created: string
@@ -34,7 +32,6 @@ export function getAllSearchableItems(
       content: entry?.content ?? '',
       status: doc.status,
       category: doc.category,
-      statusBadgeColor: statusBadgeColor(doc.status),
       authors: entry?.authors ?? [],
       implementors: entry?.implementors ?? [],
       created: doc.created,
@@ -353,8 +350,10 @@ export function highlightSearchTerm(
         'mark',
         {
           key: index,
-          className:
-            'bg-cf-blue-100 text-cf-blue-900 dark:bg-cf-blue-900/50 dark:text-cf-blue-100 rounded px-0.5',
+          // One highlight style everywhere: tint-strong with primary text.
+          // The negative margin keeps the padding out of the text flow, so a
+          // match inside a word ("wallet|s") does not open a gap.
+          className: 'bg-tint-strong text-foreground -mx-0.5 rounded-sm px-0.5',
         },
         part,
       )

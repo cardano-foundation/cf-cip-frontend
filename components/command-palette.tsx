@@ -24,6 +24,7 @@ import {
   ArrowBigUp,
   Settings,
 } from 'lucide-react'
+import type { VariantProps } from 'class-variance-authority'
 import { useDocIndex, useSearchIndex } from '@/components/doc-index-provider'
 
 import { cn } from '@/lib/utils'
@@ -41,6 +42,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { Tag, type tagVariants } from '@/components/ui/tag'
+import { StatusPill } from '@/components/status-pill'
 import { MultiCombobox } from '@/components/ui/multi-combobox'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useSidebarState } from '@/components/sidebar-provider'
@@ -54,6 +58,44 @@ type Item = {
   type: 'CIP' | 'CPS' | 'Page' | 'Contribute' | 'Other'
   content?: string
   authors?: string[]
+  status?: string
+}
+
+// Type badges as DS Tags: CIP outline, CPS ghost (tint), other kinds muted
+const typeTagVariant: Record<
+  Item['type'],
+  VariantProps<typeof tagVariants>['variant']
+> = {
+  CIP: 'outline',
+  CPS: 'ghost',
+  Page: 'muted',
+  Contribute: 'muted',
+  Other: 'muted',
+}
+
+// kbd hint (06-contract recipe)
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="pointer-events-none inline-flex h-5 items-center gap-0.5 rounded-sm border bg-card px-1.5 text-body-xs text-muted-foreground shadow-xs select-none [&_svg]:size-3">
+      {children}
+    </kbd>
+  )
+}
+
+// Section header: Body XS uppercase label in secondary text
+function SectionLabel({
+  icon: Icon,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  children: React.ReactNode
+}) {
+  return (
+    <p className="flex items-center gap-2 px-3 pb-1 text-body-xs eyebrow text-muted-foreground">
+      <Icon className="size-3.5" />
+      {children}
+    </p>
+  )
 }
 
 interface CommandPaletteProps {
@@ -72,14 +114,32 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const dropdownStateRef = useRef({ category: false, status: false })
   const { setQuery, setType } = useSidebarState()
   const router = useRouter()
-  const { setTheme, theme } = useTheme()
+  // resolvedTheme, not theme: with defaultTheme="system" theme is 'system'
+  const { setTheme, resolvedTheme } = useTheme()
 
   const categoryComboboxRef = useRef<HTMLButtonElement>(null)
   const statusComboboxRef = useRef<HTMLButtonElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  // The element that opened the palette (sidebar search, island search, or
+  // whatever had focus on Cmd+K). The palette is opened through context, not
+  // a Radix Trigger, so Radix cannot return focus by itself.
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+  // Set when closing because a result navigates to another route
+  const navigatingRef = useRef(false)
 
+  // After a filter dropdown closes, go back to the search field. Only when
+  // focus is not already somewhere deliberate: Escape leaves it on the
+  // dropdown's trigger (or <body>), Tab-out moves it on to the next control,
+  // which must not be stolen back.
   const returnFocusToSearch = useCallback(() => {
     setTimeout(() => {
+      const active = document.activeElement
+      const settled =
+        active &&
+        active !== document.body &&
+        active !== categoryComboboxRef.current &&
+        active !== statusComboboxRef.current
+      if (settled) return
       if (searchInputRef.current) {
         searchInputRef.current.focus()
       } else {
@@ -181,7 +241,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       {
         id: 'theme-toggle',
         title:
-          theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+          resolvedTheme === 'dark'
+            ? 'Switch to Light Mode'
+            : 'Switch to Dark Mode',
         url: '#',
         type: 'Other' as const,
       },
@@ -192,9 +254,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         type: doc.type,
         content: searchIndex?.[doc.url]?.content ?? '',
         authors: searchIndex?.[doc.url]?.authors ?? [],
+        status: doc.status,
       })),
     ],
-    [docs, searchIndex, theme],
+    [docs, searchIndex, resolvedTheme],
   )
 
   const filtered = useMemo(() => {
@@ -266,7 +329,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           content: item.content || '',
           status: '',
           category: '',
-          statusBadgeColor: '',
           authors: item.authors ?? [],
           implementors: [] as string[],
           created: '',
@@ -300,11 +362,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       const selectedElement = document.querySelector(
         `[data-item-index="${selectedIndex}"]`,
       )
+      // No `behavior`: the ScrollArea viewport is smooth unless the user
+      // prefers reduced motion
       if (selectedElement) {
-        selectedElement.scrollIntoView({
-          behavior: 'smooth',
-          block: 'nearest',
-        })
+        selectedElement.scrollIntoView({ block: 'nearest' })
       }
     }
   }, [selectedIndex, open])
@@ -338,10 +399,11 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         }
 
         if (item.type === 'Other' && item.id === 'theme-toggle') {
-          setTheme(theme === 'dark' ? 'light' : 'dark')
+          setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
         } else if (item.type === 'Contribute') {
           window.open(item.url, '_blank', 'noopener,noreferrer')
         } else if (item.type !== 'Other') {
+          navigatingRef.current = true
           router.push(item.url)
         }
 
@@ -349,7 +411,15 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         setSearch('')
       }, 0)
     },
-    [setType, setQuery, router, onOpenChange, recentItems, setTheme, theme],
+    [
+      setType,
+      setQuery,
+      router,
+      onOpenChange,
+      recentItems,
+      setTheme,
+      resolvedTheme,
+    ],
   )
 
   const handleKeyDown = useCallback(
@@ -526,282 +596,350 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     return () => clearInterval(interval)
   }, [open])
 
+  const noFilters =
+    selectedCategories.length === 0 && selectedStatuses.length === 0
+  // Recent / Pages / Contribute / Other sections only on the start screen
+  const grouped = !search && noFilters
+  const listboxId = 'command-palette-results'
+  const optionId = (index: number) => `command-palette-option-${index}`
+
+  // Result count for screen readers, settled after typing pauses so it does
+  // not speak on every keystroke. Empty on the start screen.
+  const statusText = grouped
+    ? ''
+    : filtered.length === 0
+      ? 'No results found'
+      : `${filtered.length} ${filtered.length === 1 ? 'result' : 'results'}`
+  const [announced, setAnnounced] = useState('')
+  useEffect(() => {
+    if (!open) {
+      setAnnounced('')
+      return
+    }
+    const timer = setTimeout(() => setAnnounced(statusText), 400)
+    return () => clearTimeout(timer)
+  }, [statusText, open])
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogPortal>
         <DialogOverlay />
         <DialogPrimitive.Content
+          aria-describedby={undefined}
+          onOpenAutoFocus={() => {
+            // Runs before focus moves in, so activeElement is the opener.
+            // No preventDefault: the search field still gets focus.
+            const el = document.activeElement
+            returnFocusRef.current =
+              el instanceof HTMLElement && el !== document.body ? el : null
+            navigatingRef.current = false
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            const el = returnFocusRef.current
+            returnFocusRef.current = null
+            if (navigatingRef.current) {
+              // A result opened another page: start from the content area,
+              // as after a skip link, rather than back on the opener
+              navigatingRef.current = false
+              document.getElementById('main')?.focus({ preventScroll: true })
+              return
+            }
+            if (el?.isConnected) el.focus({ preventScroll: true })
+          }}
           className={cn(
-            'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] fixed top-4 right-4 left-4 z-50 w-auto max-w-xl gap-0 overflow-hidden rounded-lg border p-0 shadow-lg duration-200 sm:top-[50%] sm:right-auto sm:left-[50%] sm:w-full sm:translate-x-[-50%] sm:translate-y-[-50%]',
+            // DS modal panel: page surface, radius xl (16), hairline, shadow lg
+            'fixed top-4 right-4 left-4 z-50 flex max-h-[min(600px,calc(100dvh-2rem))] w-auto max-w-xl flex-col overflow-hidden rounded-xl border bg-page p-0 text-foreground shadow-lg duration-(--site-duration-base) ease-site data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:top-[50%] sm:right-auto sm:left-[50%] sm:w-full sm:translate-x-[-50%] sm:translate-y-[-50%]',
           )}
         >
           <DialogTitle className="sr-only">Command Palette</DialogTitle>
-          <div className="bg-background flex max-h-[600px] flex-col rounded-lg border-0 shadow-lg">
-            <div className="shrink-0 border-b px-3 py-4">
-              <div className="relative flex items-center">
-                <Search className="text-muted-foreground/60 pointer-events-none absolute left-3 h-4 w-4" />
-                <div className="w-full">
-                  <Input
-                    ref={searchInputRef}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder="Search titles, IDs, and content..."
-                    className="placeholder:text-muted-foreground/60 bg-muted/30 focus:bg-muted/50 focus:border-cf-blue-300 focus:ring-cf-blue-300/50 w-full rounded-md border-0 py-2.5 pr-4 pl-10 text-base focus:ring-1 focus:ring-offset-0"
-                    data-command-input
-                  />
-                </div>
-              </div>
+          <div className="shrink-0 border-b p-3">
+            <div className="relative flex items-center">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-4 size-5 text-muted-foreground"
+              />
+              <Input
+                ref={searchInputRef}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Search titles, IDs, and content..."
+                aria-label="Search CIPs, CPSs and pages"
+                role="combobox"
+                aria-expanded={true}
+                aria-controls={listboxId}
+                aria-autocomplete="list"
+                aria-activedescendant={
+                  filtered[selectedIndex] ? optionId(selectedIndex) : undefined
+                }
+                className="h-12 rounded-lg pr-4 pl-12 sm:pr-16"
+                data-command-input
+              />
+              <span className="pointer-events-none absolute right-3 hidden sm:block">
+                <Kbd>Esc</Kbd>
+              </span>
             </div>
+          </div>
 
-            {/* Filters */}
-            <div className="shrink-0 border-b px-3 py-3">
-              <div className="flex items-center gap-3">
-                <div className="relative min-w-0 flex-1">
-                  <MultiCombobox
-                    ref={categoryComboboxRef}
-                    options={categories}
-                    value={selectedCategories}
-                    onChange={setSelectedCategories}
-                    placeholder="Categories"
-                    className="!flex !w-full !min-w-0"
-                    onClose={returnFocusToSearch}
-                    onOpenChange={handleCategoryDropdownChange}
-                  />
-                  {selectedCategories.length > 0 && (
-                    <button
-                      onClick={() => {
-                        setSelectedCategories([])
-                        returnFocusToSearch()
-                      }}
-                      className="text-muted-foreground hover:text-foreground hover:bg-muted/50 absolute top-1/2 right-7 -translate-y-1/2 rounded-sm p-0.5 transition-colors"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-                <div className="relative min-w-0 flex-1">
-                  <MultiCombobox
-                    ref={statusComboboxRef}
-                    options={statuses}
-                    value={selectedStatuses}
-                    onChange={setSelectedStatuses}
-                    placeholder="Statuses"
-                    className="!flex !w-full !min-w-0"
-                    onClose={returnFocusToSearch}
-                    onOpenChange={handleStatusDropdownChange}
-                  />
-                  {selectedStatuses.length > 0 && (
-                    <button
-                      onClick={() => {
-                        setSelectedStatuses([])
-                        returnFocusToSearch()
-                      }}
-                      className="text-muted-foreground hover:text-foreground hover:bg-muted/50 absolute top-1/2 right-7 -translate-y-1/2 rounded-sm p-0.5 transition-colors"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-                <button
-                  onClick={() => {
-                    const params = new URLSearchParams()
-                    if (search) params.set('q', search)
-                    if (selectedCategories.length > 0)
-                      params.set('category', selectedCategories.join(','))
-                    if (selectedStatuses.length > 0)
-                      params.set('status', selectedStatuses.join(','))
-                    const qs = params.toString()
-                    router.push(qs ? `/search?${qs}` : '/search')
-                    onOpenChange(false)
-                    setSearch('')
-                    setSelectedCategories([])
-                    setSelectedStatuses([])
-                  }}
-                  className="bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors"
-                >
-                  <Search className="h-3 w-3" />
-                  <span className="hidden sm:inline">Advanced</span>
-                </button>
+          {/* Always mounted, so changes are announced (a region inserted
+              together with its text often is not) */}
+          <p
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="sr-only"
+          >
+            {announced}
+          </p>
+
+          {/* Filters */}
+          <div className="shrink-0 border-b px-3 py-3">
+            <div className="flex items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <MultiCombobox
+                  ref={categoryComboboxRef}
+                  options={categories}
+                  value={selectedCategories}
+                  onChange={setSelectedCategories}
+                  placeholder="Categories"
+                  className={cn(selectedCategories.length > 0 && 'pr-14')}
+                  onClose={returnFocusToSearch}
+                  onOpenChange={handleCategoryDropdownChange}
+                />
+                {selectedCategories.length > 0 && (
+                  <button
+                    type="button"
+                    aria-label="Clear categories"
+                    onClick={() => {
+                      setSelectedCategories([])
+                      returnFocusToSearch()
+                    }}
+                    className="absolute top-1/2 right-8 grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors duration-(--site-duration-fast) ease-site hover:bg-tint-weak hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
               </div>
+              <div className="relative min-w-0 flex-1">
+                <MultiCombobox
+                  ref={statusComboboxRef}
+                  options={statuses}
+                  value={selectedStatuses}
+                  onChange={setSelectedStatuses}
+                  placeholder="Statuses"
+                  className={cn(selectedStatuses.length > 0 && 'pr-14')}
+                  onClose={returnFocusToSearch}
+                  onOpenChange={handleStatusDropdownChange}
+                />
+                {selectedStatuses.length > 0 && (
+                  <button
+                    type="button"
+                    aria-label="Clear statuses"
+                    onClick={() => {
+                      setSelectedStatuses([])
+                      returnFocusToSearch()
+                    }}
+                    className="absolute top-1/2 right-8 grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors duration-(--site-duration-fast) ease-site hover:bg-tint-weak hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="Advanced search"
+                className="h-10"
+                onClick={() => {
+                  const params = new URLSearchParams()
+                  if (search) params.set('q', search)
+                  if (selectedCategories.length > 0)
+                    params.set('category', selectedCategories.join(','))
+                  if (selectedStatuses.length > 0)
+                    params.set('status', selectedStatuses.join(','))
+                  const qs = params.toString()
+                  navigatingRef.current = true
+                  router.push(qs ? `/search?${qs}` : '/search')
+                  onOpenChange(false)
+                  setSearch('')
+                  setSelectedCategories([])
+                  setSelectedStatuses([])
+                }}
+              >
+                <Search />
+                <span className="hidden sm:inline">Advanced</span>
+              </Button>
             </div>
+          </div>
 
-            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
-              <ScrollArea className="h-96 w-full" maskHeight={0}>
-                <div className="w-full max-w-full p-2">
-                  {filtered.length === 0 &&
-                  (search ||
-                    selectedCategories.length > 0 ||
-                    selectedStatuses.length > 0) ? (
-                    <div className="flex flex-col items-center justify-center py-12 text-center">
-                      <Search className="text-muted-foreground/50 mb-3 h-8 w-8" />
-                      <p className="text-muted-foreground mb-1 text-sm">
-                        No results found
-                      </p>
-                      <p className="text-muted-foreground/70 text-xs">
-                        Try different search terms or filters
-                      </p>
+          <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+            {/* Radix wraps the viewport content in a display:table div that
+                grows to its widest child (a long URL or hash in a snippet):
+                keep it block so rows fit the panel */}
+            <ScrollArea
+              className="h-96 w-full"
+              viewportClassName="[&>div]:block!"
+              maskHeight={0}
+            >
+              <div className="w-full max-w-full p-2">
+                {filtered.length === 0 && (search || !noFilters) && (
+                  <div className="flex flex-col items-center justify-center py-12 text-center">
+                    <Search
+                      aria-hidden="true"
+                      className="mb-3 size-8 text-muted-foreground"
+                    />
+                    <p className="mb-1 text-body-sm text-foreground">
+                      No results found
+                    </p>
+                    <p className="text-body-xs text-muted-foreground">
+                      Try different search terms or filters
+                    </p>
+                  </div>
+                )}
+                {/* Kept mounted (empty) so the field's aria-controls always
+                    resolves */}
+                <div role="listbox" id={listboxId} aria-label="Results">
+                  {grouped && memoizedRecentItems.length > 0 && (
+                    <div aria-hidden="true" className="pt-1">
+                      <SectionLabel icon={Clock}>Recent</SectionLabel>
                     </div>
-                  ) : (
-                    <>
-                      {!search &&
-                        selectedCategories.length === 0 &&
-                        selectedStatuses.length === 0 &&
-                        memoizedRecentItems.length > 0 && (
-                          <div className="mb-2 px-2">
-                            <p className="text-muted-foreground/60 flex items-center gap-2 text-xs font-medium tracking-wide uppercase">
-                              <Clock className="h-3.5 w-3.5" />
-                              Recent
-                            </p>
+                  )}
+                  {filtered.map((item, index) => {
+                    const isFirstOfType =
+                      grouped &&
+                      (index === 0 || filtered[index - 1].type !== item.type)
+                    const section =
+                      item.type === 'Page'
+                        ? { icon: Globe, label: 'Pages' }
+                        : item.type === 'Contribute'
+                          ? { icon: GitBranch, label: 'Contribute' }
+                          : item.type === 'Other'
+                            ? { icon: Settings, label: 'Other' }
+                            : null
+                    const isDoc = item.type === 'CIP' || item.type === 'CPS'
+                    const snippet =
+                      search.length >= 3 && item.content && isDoc
+                        ? getContentSnippet(item.content, search)
+                        : ''
+
+                    return (
+                      <div key={item.id} role="none">
+                        {isFirstOfType && section && (
+                          <div aria-hidden="true" className="pt-4">
+                            <SectionLabel icon={section.icon}>
+                              {section.label}
+                            </SectionLabel>
                           </div>
                         )}
-                      {filtered.map((item, index) => {
-                        const isRecent =
-                          !search &&
-                          selectedCategories.length === 0 &&
-                          selectedStatuses.length === 0 &&
-                          memoizedRecentItems.includes(item.id)
-                        const isFirstPage =
-                          item.type === 'Page' &&
-                          !search &&
-                          selectedCategories.length === 0 &&
-                          selectedStatuses.length === 0 &&
-                          (index === 0 || filtered[index - 1].type !== 'Page')
-
-                        const isFirstContribute =
-                          item.type === 'Contribute' &&
-                          !search &&
-                          selectedCategories.length === 0 &&
-                          selectedStatuses.length === 0 &&
-                          (index === 0 ||
-                            filtered[index - 1].type !== 'Contribute')
-
-                        const isFirstOther =
-                          item.type === 'Other' &&
-                          !search &&
-                          selectedCategories.length === 0 &&
-                          selectedStatuses.length === 0 &&
-                          (index === 0 || filtered[index - 1].type !== 'Other')
-
-                        return (
-                          <div key={item.id}>
-                            {isFirstPage && (
-                              <div className="mt-4 mb-2 px-2">
-                                <p className="text-muted-foreground/60 flex items-center gap-2 text-xs font-medium tracking-wide uppercase">
-                                  <Globe className="h-3.5 w-3.5" />
-                                  Pages
-                                </p>
-                              </div>
+                        <div
+                          role="option"
+                          id={optionId(index)}
+                          aria-selected={index === selectedIndex}
+                          data-item-index={index}
+                          onClick={() => handleSelect(item)}
+                          className={cn(
+                            // DS result row, like the sidebar rows
+                            'mb-0.5 flex w-full max-w-full cursor-pointer flex-col gap-1 rounded-md px-3 py-2 transition-colors duration-(--site-duration-fast) ease-site hover:bg-tint-weak',
+                            index === selectedIndex &&
+                              'bg-tint-strong hover:bg-tint-strong',
+                          )}
+                        >
+                          <div className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
+                            {isDoc ? (
+                              // Primary text on the selected row: secondary
+                              // text on tint-strong is under 4.5:1 in Light
+                              <span
+                                className={cn(
+                                  'font-mono text-body-xs text-muted-foreground',
+                                  index === selectedIndex && 'text-foreground',
+                                )}
+                              >
+                                {item.id}
+                              </span>
+                            ) : (
+                              section && (
+                                <section.icon
+                                  aria-hidden="true"
+                                  className="size-4 text-muted-foreground"
+                                />
+                              )
                             )}
-                            {isFirstContribute && (
-                              <div className="mt-4 mb-2 px-2">
-                                <p className="text-muted-foreground/60 flex items-center gap-2 text-xs font-medium tracking-wide uppercase">
-                                  <GitBranch className="h-3.5 w-3.5" />
-                                  Contribute
-                                </p>
-                              </div>
-                            )}
-                            {isFirstOther && (
-                              <div className="mt-4 mb-2 px-2">
-                                <p className="text-muted-foreground/60 flex items-center gap-2 text-xs font-medium tracking-wide uppercase">
-                                  <Settings className="h-3.5 w-3.5" />
-                                  Other
-                                </p>
-                              </div>
-                            )}
+                            <span className="min-w-0 truncate text-body-sm">
+                              {item.title}
+                            </span>
+                            <span className="flex items-center gap-2">
+                              {item.status && (
+                                <StatusPill
+                                  status={item.status}
+                                  size="sm"
+                                  className="hidden sm:inline-flex"
+                                />
+                              )}
+                              <Tag
+                                size="sm"
+                                variant={typeTagVariant[item.type]}
+                              >
+                                {item.type}
+                              </Tag>
+                            </span>
+                          </div>
+                          {snippet && (
                             <div
-                              key={`item-${item.id}`}
-                              data-item-index={index}
-                              onClick={() => handleSelect(item)}
                               className={cn(
-                                'hover:bg-accent/50 mb-1 flex w-full max-w-full cursor-pointer flex-col gap-2 rounded-md px-3 py-3 transition-colors',
+                                'line-clamp-2 text-body-xs wrap-anywhere text-muted-foreground',
+                                // The mark's tint-strong is lost on the
+                                // tint-strong row: carry it with weight
                                 index === selectedIndex &&
-                                  'bg-accent text-accent-foreground',
+                                  'text-foreground [&_mark]:font-semibold',
                               )}
                             >
-                              <div className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-3">
-                                <span className="text-muted-foreground/80 font-mono text-xs font-medium">
-                                  {item.id}
-                                </span>
-                                <span className="min-w-0 truncate text-sm">
-                                  {item.title}
-                                </span>
-                                <span
-                                  className={cn(
-                                    'rounded px-1.5 py-0.5 text-xs font-medium',
-                                    item.type === 'CIP'
-                                      ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300'
-                                      : item.type === 'CPS'
-                                        ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300'
-                                        : item.type === 'Page'
-                                          ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300'
-                                          : item.type === 'Other'
-                                            ? 'bg-gray-100 text-gray-700 dark:bg-gray-900/50 dark:text-gray-300'
-                                            : 'bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-300',
-                                  )}
-                                >
-                                  {item.type}
-                                </span>
-                              </div>
-                              {search.length >= 3 &&
-                                item.content &&
-                                (item.type === 'CIP' || item.type === 'CPS') &&
-                                (() => {
-                                  const snippet = getContentSnippet(
-                                    item.content,
-                                    search,
-                                  )
-                                  return snippet ? (
-                                    <div className="text-muted-foreground/70 text-xs leading-relaxed">
-                                      {highlightSearchTerm(snippet, search)}
-                                    </div>
-                                  ) : null
-                                })()}
+                              {highlightSearchTerm(snippet, search)}
                             </div>
-                          </div>
-                        )
-                      })}
-                    </>
-                  )}
-                </div>
-              </ScrollArea>
-            </div>
-
-            <div className="text-muted-foreground/60 -mx-2 hidden shrink-0 border-t px-4 py-2 text-xs sm:block">
-              <div className="flex items-center justify-center">
-                <div className="flex items-center gap-6">
-                  <div className="flex items-center gap-1">
-                    <kbd className="bg-muted text-muted-foreground pointer-events-none inline-flex h-5 items-center gap-0.5 rounded border px-1.5 font-mono text-[10px] font-medium opacity-100 select-none">
-                      <CornerDownLeft className="h-3 w-3" />
-                    </kbd>
-                    <span className="text-muted-foreground/60">Open</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <kbd className="bg-muted text-muted-foreground pointer-events-none inline-flex h-5 items-center gap-0.5 rounded border px-1.5 font-mono text-[10px] font-medium opacity-100 select-none">
-                      <CommandIcon className="h-3 w-3" />
-                      <ArrowBigUp className="h-3 w-3" />
-                      <span className="text-xs">C</span>
-                    </kbd>
-                    <span className="text-muted-foreground/60">Category</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <kbd className="bg-muted text-muted-foreground pointer-events-none inline-flex h-5 items-center gap-0.5 rounded border px-1.5 font-mono text-[10px] font-medium opacity-100 select-none">
-                      <CommandIcon className="h-3 w-3" />
-                      <ArrowBigUp className="h-3 w-3" />
-                      <span className="text-xs">S</span>
-                    </kbd>
-                    <span className="text-muted-foreground/60">Status</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <kbd className="bg-muted text-muted-foreground pointer-events-none inline-flex h-5 items-center gap-0.5 rounded border px-1.5 font-mono text-[10px] font-medium opacity-100 select-none">
-                      <CommandIcon className="h-3 w-3" />
-                      <span className="text-xs">R</span>
-                    </kbd>
-                    <span className="text-muted-foreground/60">Reset</span>
-                  </div>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
-            </div>
+            </ScrollArea>
+          </div>
+
+          <div className="hidden shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-1 border-t px-4 py-2 text-body-xs text-muted-foreground sm:flex">
+            <span className="flex items-center gap-1.5">
+              <Kbd>
+                <ArrowUp />
+                <ArrowDown />
+              </Kbd>
+              Navigate
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>
+                <CornerDownLeft />
+              </Kbd>
+              Open
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>
+                <CommandIcon />
+                <ArrowBigUp />C
+              </Kbd>
+              Category
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>
+                <CommandIcon />
+                <ArrowBigUp />S
+              </Kbd>
+              Status
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>
+                <CommandIcon />R
+              </Kbd>
+              Reset
+            </span>
           </div>
         </DialogPrimitive.Content>
       </DialogPortal>

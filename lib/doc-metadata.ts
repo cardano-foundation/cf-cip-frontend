@@ -7,14 +7,16 @@ export const SITE_DESCRIPTION =
 
 // Next merges metadata shallowly: a page that sets `openGraph` or `twitter`
 // replaces the layout's, image included. Pages therefore pass these images
-// explicitly (the files are app/opengraph-image.png and app/twitter-image.png).
+// explicitly. Both are generated at build time by app/opengraph-image.tsx and
+// app/twitter-image.tsx, which Next serves at these paths.
 const openGraphImage = {
-  url: '/opengraph-image.png',
-  width: 2159,
-  height: 793,
+  url: '/opengraph-image',
+  width: 1200,
+  height: 630,
+  type: 'image/png',
   alt: SITE_NAME,
 }
-const twitterImage = { ...openGraphImage, url: '/twitter-image.png' }
+const twitterImage = { ...openGraphImage, url: '/twitter-image' }
 
 // First paragraph of the '## Abstract' section, as plain text.
 export function abstractSummary(markdown: string, maxLength = 200) {
