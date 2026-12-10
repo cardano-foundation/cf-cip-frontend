@@ -138,6 +138,13 @@ async function main() {
   fs.renameSync(staging, destination)
   fs.rmSync(previous, { recursive: true, force: true })
 
+  // Which upstream commit this build shows, for the line in the sidebar
+  fs.mkdirSync('./data', { recursive: true })
+  fs.writeFileSync(
+    './data/build.json',
+    JSON.stringify({ sha: commitSha, builtAt: new Date().toISOString() }),
+  )
+
   console.log(`Downloaded ${files.length} files into ${destination}.`)
 }
 
