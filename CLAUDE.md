@@ -23,6 +23,8 @@ No test runner is configured.
 
 `GITHUB_TOKEN` — GitHub Personal Access Token, required for `npm run build` (the fetch scripts). See `.env.example`.
 
+`CRON_SECRET`, `REBUILD_DEPLOY_HOOK_URL` — production only, set in Vercel. A Vercel cron (`vercel.json`) calls `app/api/rebuild` every 12 hours, which calls the "Scheduled rebuild (12h cron)" deploy hook, so open pull requests on `/proposals` stay fresh between pushes to CIPs `master` (those trigger a build through the separate "CIPs" deploy hook).
+
 ## Architecture
 
 **Framework:** Next.js 16 (App Router) + React 19 + TypeScript, deployed on Vercel (`.vercel/project.json`; the production `GITHUB_TOKEN` lives in the Vercel env). `netlify.toml` is legacy and only holds old redirect rules.
