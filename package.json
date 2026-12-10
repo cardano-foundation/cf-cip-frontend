@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "node scripts/fetchMainBranch.mjs && node scripts/fetchPullRequests.mjs && node scripts/createAuthorsArray.mjs && node scripts/fetchGithubContributors.mjs && node scripts/fetchGithubLabels.mjs && node scripts/fetchGithubData.mjs && node scripts/fetchLastUpdated.mjs && next build",
-    "build-no-fetch": "next build",
+    "build": "node scripts/fetchMainBranch.mjs && node scripts/createAuthorsArray.mjs && node scripts/fetchGithubContributors.mjs && node scripts/fetchLastUpdated.mjs && node scripts/fetchProposals.mjs && node scripts/copySpecFiles.mjs && next build && node --no-warnings scripts/checkContent.mjs",
+    "build-no-fetch": "node scripts/copySpecFiles.mjs && next build && node --no-warnings scripts/checkContent.mjs",
     "start": "next start",
     "lint": "next lint"
   },
@@ -19,7 +19,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dotenv": "^16.3.1",
-    "geist": "^1.5.1",
     "jsdom": "^24.1.0",
     "lucide-react": "^0.543.0",
     "mermaid": "^11.6.0",
@@ -39,12 +38,10 @@
     "remark-gfm": "^4.0.1",
     "remark-github-alerts": "^0.1.1",
     "remark-math": "^6.0.0",
-    "remark-mermaid": "^0.2.0",
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.1",
     "shiki": "^3.2.1",
     "tailwind-merge": "^3.3.1",
-    "tailwindcss-animate": "^1.0.7",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.0.0",
     "use-debounce": "^10.0.0"

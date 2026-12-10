@@ -1,37 +1,37 @@
 import { allCips } from 'content-collections'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect, redirect } from 'next/navigation'
 import Markdown from '@/components/markdown'
-import { JSDOM } from 'jsdom'
-import { TableOfContents } from '@/components/table-of-contents'
+import {
+  MobileTableOfContents,
+  TableOfContents,
+} from '@/components/table-of-contents'
 import { OpenButton } from '@/components/open-button'
 import { DocumentMetadata } from '@/components/document-metadata'
+import { DocumentHistory } from '@/components/document-history'
+import { ReferencedBy } from '@/components/referenced-by'
+import { OpenChanges } from '@/components/open-changes'
+import { RegistryTable } from '@/components/registry-table'
+import { getRegistry } from '@/lib/registry'
+import { findCandidate } from '@/lib/proposals'
+import { canonicalDocSlug } from '@/lib/doc-slug'
+import { abstractSummary, documentMetadata } from '@/lib/doc-metadata'
 
 export async function generateStaticParams() {
   return allCips.map((cip) => ({ slug: cip.slug }))
 }
 
-// Removing repetitive $...$ katex spans
-function removeAriaHiddenSpans(html: string) {
-  const dom = new JSDOM(html)
-  const document = dom.window.document
-
-  const spans = document.querySelectorAll('span[aria-hidden="true"]')
-  spans.forEach((span) => {
-    span.classList.add('hidden')
-  })
-
-  return document.body.innerHTML
-}
-
+// Any spelling of the ID (cip-30, CIP30, 30) redirects to /cip/CIP-0030;
+// anything unparseable is a 404 rather than a crash.
 function getCipFromParams(slug: string) {
-  slug = `CIP-${slug.split('-')[1].padStart(4, '0')}`
-
-  const cip = allCips.find((cip) => cip.slug === slug)
-
+  const canonical = canonicalDocSlug('CIP', slug)
+  const cip = canonical && allCips.find((cip) => cip.slug === canonical)
   if (!cip) {
+    // A number tentatively given to a proposal still in review
+    const candidate = canonical && findCandidate(canonical)
+    if (candidate) redirect(candidate.url)
     notFound()
   }
-
+  if (slug !== cip.slug) permanentRedirect(`/cip/${cip.slug}`)
   return cip
 }
 
@@ -39,23 +39,14 @@ export async function generateMetadata(props: {
   params: Promise<{ slug: string }>
 }) {
   const params = await props.params
-  const cip = await getCipFromParams(params.slug)
+  const cip = getCipFromParams(params.slug)
 
-  if (!cip) {
-    return notFound()
-  }
-
-  return {
-    title: `${params.slug} | ${cip.Title}`,
-    openGraph: {
-      title: `${params.slug} | ${cip.Title}`,
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: `${params.slug} | ${cip.Title}`,
-      creator: '@Cardano_CF',
-    },
-  }
+  return documentMetadata({
+    title: `${cip.slug} | ${cip.Title}`,
+    path: `/cip/${cip.slug}`,
+    markdownPath: `/cip/${cip.slug}.md`,
+    description: abstractSummary(cip.content),
+  })
 }
 
 export default async function Cip(props: {
@@ -64,50 +55,57 @@ export default async function Cip(props: {
   const params = await props.params
   const cip = getCipFromParams(params.slug)
 
-  const cleanedHtml = cip.html ? removeAriaHiddenSpans(cip.html) : ''
+  const cleanedHtml = cip.html ?? ''
+  const registry = getRegistry(cip.slug)
   const githubUrl = `https://github.com/cardano-foundation/CIPs/blob/master/${cip.slug}`
-  const siteUrl = `https://cips.cardano.org/cip/${params.slug}`
+  const siteUrl = `https://cips.cardano.org/cip/${cip.slug}`
 
   return (
-    <div className="flex w-full max-w-7xl min-w-0 justify-center pt-16 pb-8">
+    <div className="flex w-full min-w-0 justify-center pt-[calc(var(--island-clearance,3.625rem)+var(--site-space-md))] pb-16">
       <div className="w-full max-w-7xl min-w-0 px-4 sm:px-6 lg:px-12">
-        <div className="relative flex flex-col xl:flex-row xl:gap-12">
-          <div className="w-full min-w-0 overflow-hidden xl:max-w-4xl xl:flex-1">
-            <article className="min-w-0 space-y-8">
-              <header className="space-y-6">
-                <div className="space-y-6">
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span className="text-muted-foreground font-mono text-2xl font-semibold sm:text-3xl">
-                          CIP-{String(cip.CIP).padStart(4, '0')}
-                        </span>
-                      </div>
-
-                      <OpenButton
-                        githubUrl={githubUrl}
-                        siteUrl={siteUrl}
-                        type="CIP"
-                        className="flex"
-                      />
-                    </div>
-                    <h1 className="text-3xl leading-tight font-bold tracking-tight break-words sm:text-4xl lg:text-5xl xl:text-6xl">
-                      {cip.Title}
-                    </h1>
-                  </div>
+        {/* Article sized for 18px body text (max 768px), with the sticky
+          table of contents beside it from xl up. Shared by CIP, CPS and
+          both annex pages. */}
+        <div className="flex w-full max-w-3xl min-w-0 flex-col xl:max-w-[67rem] xl:flex-row xl:gap-12">
+          <article className="w-full min-w-0 space-y-12 xl:max-w-3xl xl:flex-1">
+            <header className="space-y-8">
+              <div className="space-y-4">
+                <div className="flex min-h-10 items-center justify-between gap-4">
+                  <p className="font-mono text-eyebrow text-muted-foreground">
+                    CIP-{String(cip.CIP).padStart(4, '0')}
+                  </p>
+                  <OpenButton
+                    githubUrl={githubUrl}
+                    siteUrl={siteUrl}
+                    type="CIP"
+                    className="flex shrink-0"
+                  />
                 </div>
-
-                <DocumentMetadata document={cip} type="CIP" />
-              </header>
-
-              <div className="typography min-w-0 overflow-x-auto break-words">
-                <Markdown content={cleanedHtml} />
+                <h1 className="text-h1 text-balance break-words text-foreground">
+                  {cip.Title}
+                </h1>
               </div>
-            </article>
-          </div>
 
-          <aside className="relative mt-8 space-y-6 xl:mt-0 xl:w-80 xl:shrink-0">
-            <div className="sticky top-4 hidden xl:block">
+              <DocumentMetadata document={cip} type="CIP" />
+
+              <OpenChanges id={cip.slug} />
+            </header>
+
+            <MobileTableOfContents />
+
+            <div className="typography min-w-0 break-words">
+              <Markdown content={cleanedHtml} />
+            </div>
+
+            <div className="space-y-6">
+              {registry && <RegistryTable registry={registry} />}
+              <ReferencedBy id={cip.slug} />
+              <DocumentHistory dirName={cip.slug} />
+            </div>
+          </article>
+
+          <aside className="hidden xl:block xl:w-64 xl:shrink-0">
+            <div className="sticky top-8">
               <TableOfContents />
             </div>
           </aside>

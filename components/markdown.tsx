@@ -1,126 +1,310 @@
 'use client'
 
-import { usePathname } from 'next/navigation'
-import { useEffect } from 'react'
-import { useMounted } from '@/lib/useMounted'
-import mermaid from 'mermaid'
+import { useEffect, useRef, type MouseEvent } from 'react'
 
-import 'remark-github-alerts/styles/github-colors-dark-class.css'
-import 'remark-github-alerts/styles/github-base.css'
+// Copy buttons are part of the static HTML (lib/rehype-copy-code.ts); one
+// delegated handler serves all of them.
+async function handleCopyClick(event: MouseEvent<HTMLDivElement>) {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>(
+    '[data-copy-code]',
+  )
+  const code = button?.parentElement?.querySelector('pre code')
+  if (!button || !code) return
+  try {
+    await navigator.clipboard.writeText(code.textContent ?? '')
+    button.textContent = 'Copied'
+    button.setAttribute('data-copied', '')
+  } catch {
+    button.textContent = 'Copy failed'
+  }
+  setTimeout(() => {
+    button.textContent = 'Copy'
+    button.removeAttribute('data-copied')
+  }, 2000)
+}
 
+// ---------------------------------------------------------------------------
+// Mermaid, themed from the design tokens
+// ---------------------------------------------------------------------------
+
+type Rgba = [number, number, number, number]
+
+// Resolves a token to sRGB through a probe element, so any CSS colour syntax
+// the token uses (hex, rgba(), color-mix()) comes back as rgb()/rgba().
+function readToken(probe: HTMLElement, name: string): Rgba | null {
+  probe.style.color = `var(${name})`
+  const match = /rgba?\(([^)]+)\)/.exec(getComputedStyle(probe).color)
+  if (!match) return null
+  const [r, g, b, a = 1] = match[1]
+    .split(/[\s,/]+/)
+    .filter(Boolean)
+    .map(Number)
+  return [r, g, b, a].some(Number.isNaN) ? null : [r, g, b, a]
+}
+
+// Mermaid's theme engine only reads hex, and derives shades from opaque
+// colours, so translucent tokens (tints, the Dark border) are flattened over
+// the diagram's card surface.
+function toHex([r, g, b, a]: Rgba, under: Rgba): string {
+  const mix = (top: number, bottom: number) =>
+    Math.round(top * a + bottom * (1 - a))
+  return `#${[mix(r, under[0]), mix(g, under[1]), mix(b, under[2])]
+    .map((channel) => channel.toString(16).padStart(2, '0'))
+    .join('')}`
+}
+
+// themeVariables for Mermaid's `base` theme, read from the live tokens so
+// diagrams follow Light / Dark (05-critic §7.4).
+function mermaidTheme(root: HTMLElement) {
+  const probe = document.createElement('span')
+  probe.hidden = true
+  root.appendChild(probe)
+  const card = readToken(probe, '--site-surface-card') ?? [255, 255, 255, 1]
+  const color = (name: string) => {
+    const value = readToken(probe, name)
+    return value ? toHex(value, card) : undefined
+  }
+  const surface = color('--site-surface-card')
+  const tint = color('--site-tint-strong')
+  // Node fill: raised; in Dark raised equals the card, so use tint-strong
+  // over the card instead (the table-header rule in content.css).
+  const raisedToken = color('--site-surface-raised')
+  const raised = raisedToken !== surface ? raisedToken : tint
+  const accent = color('--ifm-color-primary')
+  const text = color('--site-text-primary')
+  const secondary = color('--site-text-secondary')
+  const border = color('--site-border')
+  probe.remove()
+
+  // The resolved Chivo stack the content is set in.
+  const fontFamily = getComputedStyle(root).fontFamily
+
+  return {
+    fontFamily,
+    themeVariables: {
+      darkMode: document.documentElement.getAttribute('data-theme') === 'dark',
+      fontFamily,
+      fontSize: '14px',
+      background: surface,
+      primaryColor: raised,
+      primaryBorderColor: accent,
+      primaryTextColor: text,
+      secondaryColor: tint,
+      secondaryBorderColor: accent,
+      secondaryTextColor: text,
+      tertiaryColor: surface,
+      tertiaryBorderColor: border,
+      tertiaryTextColor: text,
+      mainBkg: raised,
+      nodeBorder: accent,
+      textColor: text,
+      titleColor: text,
+      lineColor: secondary,
+      edgeLabelBackground: surface,
+      clusterBkg: surface,
+      clusterBorder: border,
+      noteBkgColor: raised,
+      noteTextColor: text,
+      noteBorderColor: border,
+      actorBkg: raised,
+      actorBorder: accent,
+      actorTextColor: text,
+      actorLineColor: secondary,
+      signalColor: text,
+      signalTextColor: text,
+      labelBoxBkgColor: raised,
+      labelBoxBorderColor: accent,
+      labelTextColor: text,
+      loopTextColor: text,
+      activationBkgColor: tint,
+      activationBorderColor: accent,
+    },
+  }
+}
+
+// Diagram sources may paint their own node fills (`style X fill:PaleGreen`)
+// without a text colour, which leaves the themed label colour (Clarity in
+// Dark) on a light fill. Give such labels Obsidian or Clarity, whichever
+// reads on the fill.
+function fixAuthoredNodeContrast(svgRoot: HTMLElement) {
+  const nodes = svgRoot.querySelectorAll<SVGGElement>('g.node')
+  if (nodes.length === 0) return
+  const probe = document.createElement('span')
+  probe.hidden = true
+  svgRoot.appendChild(probe)
+  const dark = readToken(probe, '--site-obsidian')
+  const light = readToken(probe, '--site-clarity')
+  probe.remove()
+  if (!dark || !light) return
+  const css = ([r, g, b]: Rgba) => `rgb(${r}, ${g}, ${b})`
+  const luminance = ([r, g, b]: Rgba) => {
+    const lin = (c: number) => {
+      const v = c / 255
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    }
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+  }
+  for (const node of nodes) {
+    const shape = node.querySelector<SVGElement>(
+      ':is(rect, polygon, circle, ellipse, path)[style*="fill"]',
+    )
+    if (!shape) continue
+    const match = /rgba?\(([^)]+)\)/.exec(getComputedStyle(shape).fill)
+    if (!match) continue
+    const [r, g, b, a = 1] = match[1]
+      .split(/[\s,/]+/)
+      .filter(Boolean)
+      .map(Number)
+    if ([r, g, b, a].some(Number.isNaN) || a < 0.5) continue
+    const color = css(luminance([r, g, b, a]) > 0.4 ? dark : light)
+    node
+      .querySelectorAll<
+        HTMLElement | SVGElement
+      >('.nodeLabel, .label, text, tspan')
+      .forEach((label) => {
+        label.style.color = color
+        label.style.fill = color
+      })
+  }
+}
+
+// Mermaid labels are 14px (themeVariables.fontSize). useMaxWidth still lets
+// a diagram shrink to the card, but never below 12px labels: a wider diagram
+// keeps that minimum width and scrolls inside the card (overflow-x: auto).
+const MIN_LABEL_SCALE = 12 / 14
+
+function setMinimumWidth(diagram: HTMLElement) {
+  const svg = diagram.querySelector('svg')
+  const naturalWidth = svg?.viewBox.baseVal?.width
+  if (svg && naturalWidth) {
+    svg.style.minWidth = `${Math.ceil(naturalWidth * MIN_LABEL_SCALE)}px`
+  }
+}
+
+// A card whose content overflows is a scroll container; it needs to be
+// focusable so keyboard users can scroll it (WCAG 2.1.1). Re-checked when
+// the card resizes, since the overflow depends on the column width.
+function syncScrollable(diagram: HTMLElement) {
+  if (diagram.scrollWidth > diagram.clientWidth) {
+    diagram.tabIndex = 0
+    diagram.setAttribute('role', 'region')
+    diagram.setAttribute(
+      'aria-label',
+      diagram.hasAttribute('data-processed')
+        ? 'Diagram, scrollable'
+        : 'Diagram source, scrollable',
+    )
+  } else {
+    diagram.removeAttribute('tabindex')
+    diagram.removeAttribute('role')
+    diagram.removeAttribute('aria-label')
+  }
+}
+
+let renderId = 0
+// Mermaid's config is global, so renders run one after another.
+let renderQueue: Promise<void> = Promise.resolve()
+
+// Renders every div.mermaid in `root` from its source (data-src, written by
+// the content pipeline), replacing any earlier SVG. `isCurrent` turns false
+// when the content or theme changed again; the stale run then stops.
+async function renderDiagrams(root: HTMLElement, isCurrent: () => boolean) {
+  const diagrams = root.querySelectorAll<HTMLElement>('.mermaid')
+  if (diagrams.length === 0 || !isCurrent()) return
+
+  // Loaded only on pages that have diagrams.
+  const { default: mermaid } = await import('mermaid')
+  if (!isCurrent()) return
+  const { fontFamily, themeVariables } = mermaidTheme(root)
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    theme: 'base',
+    darkMode: themeVariables.darkMode,
+    fontFamily,
+    themeVariables,
+  })
+
+  for (const diagram of diagrams) {
+    // HTML built before data-src existed: keep the text source for re-renders.
+    const source = diagram.dataset.src ?? diagram.textContent ?? ''
+    diagram.dataset.src = source
+    const id = `mermaid-${++renderId}`
+    try {
+      const { svg, bindFunctions } = await mermaid.render(id, source)
+      if (!isCurrent()) return
+      diagram.innerHTML = svg
+      setMinimumWidth(diagram)
+      fixAuthoredNodeContrast(diagram)
+      bindFunctions?.(diagram)
+      diagram.setAttribute('data-processed', '')
+      diagram.removeAttribute('data-error')
+    } catch {
+      // Leave the source readable; drop Mermaid's leftover error element.
+      document.getElementById(`d${id}`)?.remove()
+      diagram.textContent = source
+      diagram.removeAttribute('data-processed')
+      diagram.setAttribute('data-error', '')
+    }
+    syncScrollable(diagram)
+  }
+}
+
+// Links and image paths are resolved at build time (lib/repo-links.ts), so
+// the HTML is rendered as is; only Mermaid diagrams need the browser. They
+// are rendered after mount and again whenever next-themes switches
+// data-theme on <html>, since the SVG bakes in the token colours.
 const Markdown = ({ content }: { content: string }) => {
-  const pathname = usePathname()
-  const mounted = useMounted()
-
-  // update images with relative paths if mounted
-  useEffect(() => {
-    if (mounted) {
-      // handle images with relative paths (both ./path and path patterns)
-      const allImages = document.querySelectorAll('img')
-      const relativePathImages = Array.from(allImages).filter((img) => {
-        const src = img.getAttribute('src') || img.src
-        // Check if it's a relative path (not starting with http, https, //, or /)
-        return src && !src.match(/^(https?:\/\/|\/\/|\/|data:)/)
-      })
-      Array.from(relativePathImages).forEach((image) => {
-        const imgElement = image as HTMLImageElement
-        const pathSegments = pathname.split('/')
-        const docType = pathSegments[1] // 'cip' or 'cps'
-        const docId = pathSegments[2] // e.g., 'cip-0003'
-
-        // Convert to proper GitHub path format
-        const githubPath =
-          docType === 'cip'
-            ? docId
-                .replace('cip-', 'CIP-')
-                .replace(/(\d+)/, (match) => match.padStart(4, '0'))
-            : docId
-                .replace('cps-', 'CPS-')
-                .replace(/(\d+)/, (match) => match.padStart(4, '0'))
-
-        // Extract the relative path from the src attribute
-        const originalSrc = imgElement.getAttribute('src') || imgElement.src
-        const imageRelativePath = originalSrc.startsWith('./')
-          ? originalSrc.replace('./', '')
-          : originalSrc
-
-        // Check if we're in a subdirectory (annex page)
-        const isAnnexPage = pathSegments[3] === 'annex'
-        let fullImagePath = ''
-
-        if (isAnnexPage) {
-          // For annex pages, images are relative to the subdirectory
-          const annexName = pathSegments[4] // e.g., 'CPD'
-          fullImagePath = `${githubPath}/${annexName}/${imageRelativePath}`
-        } else {
-          // For main pages, images are relative to the document root
-          fullImagePath = `${githubPath}/${imageRelativePath}`
-        }
-
-        imgElement.src = `https://raw.githubusercontent.com/cardano-foundation/CIPs/master/${fullImagePath}`
-      })
-
-      // handle links with relative paths
-      const links = document.querySelectorAll('a[href^="./"]')
-      Array.from(links).forEach((link) => {
-        const linkElement = link as HTMLAnchorElement
-        const href = linkElement.href
-
-        const fileRelativePath = href.split('/').slice(4).join('/')
-
-        // Extract anchor if present (e.g., #section-name)
-        const [filePath, anchor] = fileRelativePath.split('#')
-        const anchorPart = anchor ? `#${anchor}` : ''
-
-        if (filePath.includes('.md') || filePath.endsWith('README.md')) {
-          // Handle markdown files - convert to annex URLs
-          let annexPath = filePath.replace('.md', '')
-
-          // Handle subdirectory files like CPD/README.md -> CPD
-          if (annexPath.includes('/')) {
-            const pathParts = annexPath
-              .split('/')
-              .filter((part) => part.length > 0)
-            // For subdirectory README files, use just the directory name
-            if (filePath.endsWith('/README.md')) {
-              annexPath = pathParts.slice(0, -1).join('-') // Remove 'README' part
-            } else {
-              annexPath = pathParts.join('-')
-            }
-          }
-
-          const newUrl = `${pathname}/annex/${annexPath}${anchorPart}`
-          linkElement.href = newUrl
-        } else {
-          // Handle non-markdown files - link to GitHub raw
-          const pathSegments = pathname.split('/')
-          const docType = pathSegments[1] // 'cip' or 'cps'
-          const docId = pathSegments[2] // e.g., 'cip-0003'
-
-          // Convert to proper GitHub path format
-          const githubPath =
-            docType === 'cip'
-              ? docId
-                  .replace('cip-', 'CIP-')
-                  .replace(/(\d+)/, (match) => match.padStart(4, '0'))
-              : docId
-                  .replace('cps-', 'CPS-')
-                  .replace(/(\d+)/, (match) => match.padStart(4, '0'))
-
-          const newUrl = `https://raw.githubusercontent.com/cardano-foundation/CIPs/master/${githubPath}/${fileRelativePath}`
-          linkElement.href = newUrl
-        }
-      })
-    }
-  }, [mounted, pathname])
+  const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (mounted) {
-      mermaid.init(undefined, document.querySelectorAll('.mermaid'))
-    }
-  }, [mounted])
+    const root = ref.current
+    if (!root || !root.querySelector('.mermaid')) return
 
-  return <div dangerouslySetInnerHTML={{ __html: content }} />
+    let generation = 0
+    let active = true
+    const render = () => {
+      const current = ++generation
+      const isCurrent = () => active && current === generation
+      renderQueue = renderQueue
+        .then(() => renderDiagrams(root, isCurrent))
+        .catch(() => {})
+    }
+
+    render()
+    const resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) syncScrollable(entry.target as HTMLElement)
+    })
+    root
+      .querySelectorAll<HTMLElement>('.mermaid')
+      .forEach((diagram) => resizeObserver.observe(diagram))
+    const html = document.documentElement
+    let theme = html.getAttribute('data-theme')
+    const observer = new MutationObserver(() => {
+      const next = html.getAttribute('data-theme')
+      if (next === theme) return
+      theme = next
+      render()
+    })
+    observer.observe(html, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    })
+
+    return () => {
+      active = false
+      observer.disconnect()
+      resizeObserver.disconnect()
+    }
+  }, [content])
+
+  return (
+    <div
+      ref={ref}
+      onClick={handleCopyClick}
+      dangerouslySetInnerHTML={{ __html: content }}
+    />
+  )
 }
 
 export default Markdown

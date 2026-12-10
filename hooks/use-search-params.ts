@@ -1,15 +1,23 @@
 'use client'
 
 import { useSearchParams, usePathname } from 'next/navigation'
-import { useState, useMemo, useCallback, useDeferredValue, useEffect } from 'react'
+import {
+  useState,
+  useMemo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+} from 'react'
 import {
   getAllSearchableItems,
   getFilterOptions,
   searchItems,
   type SortOption,
 } from '@/lib/search'
+import { useDocIndex, useSearchIndex } from '@/components/doc-index-provider'
 
 const SORT_OPTIONS: { label: string; value: SortOption }[] = [
+  { label: 'Best match', value: 'relevance' },
   { label: 'Number (asc)', value: 'number-asc' },
   { label: 'Number (desc)', value: 'number-desc' },
   { label: 'Title (A-Z)', value: 'title-asc' },
@@ -33,12 +41,14 @@ function buildQueryString(state: {
 }): string {
   const sp = new URLSearchParams()
   if (state.query) sp.set('q', state.query)
-  if (state.categories.length > 0) sp.set('category', state.categories.join(','))
+  if (state.categories.length > 0)
+    sp.set('category', state.categories.join(','))
   if (state.statuses.length > 0) sp.set('status', state.statuses.join(','))
   if (state.types.length > 0) sp.set('type', state.types.join(','))
   if (state.authors.length > 0) sp.set('author', state.authors.join(','))
-  if (state.implementors.length > 0) sp.set('implementor', state.implementors.join(','))
-  if (state.sort !== 'number-asc') sp.set('sort', state.sort)
+  if (state.implementors.length > 0)
+    sp.set('implementor', state.implementors.join(','))
+  if (state.sort !== 'relevance') sp.set('sort', state.sort)
   const qs = sp.toString()
   return qs ? `?${qs}` : ''
 }
@@ -49,12 +59,22 @@ export function useSearchState() {
 
   // Initialize from URL, then manage locally
   const [query, setQuery] = useState(() => initialParams.get('q') || '')
-  const [categories, setCategories] = useState(() => parseParam(initialParams, 'category'))
-  const [statuses, setStatuses] = useState(() => parseParam(initialParams, 'status'))
+  const [categories, setCategories] = useState(() =>
+    parseParam(initialParams, 'category'),
+  )
+  const [statuses, setStatuses] = useState(() =>
+    parseParam(initialParams, 'status'),
+  )
   const [types, setTypes] = useState(() => parseParam(initialParams, 'type'))
-  const [authors, setAuthors] = useState(() => parseParam(initialParams, 'author'))
-  const [implementors, setImplementors] = useState(() => parseParam(initialParams, 'implementor'))
-  const [sort, setSort] = useState<SortOption>(() => (initialParams.get('sort') as SortOption) || 'number-asc')
+  const [authors, setAuthors] = useState(() =>
+    parseParam(initialParams, 'author'),
+  )
+  const [implementors, setImplementors] = useState(() =>
+    parseParam(initialParams, 'implementor'),
+  )
+  const [sort, setSort] = useState<SortOption>(
+    () => (initialParams.get('sort') as SortOption) || 'relevance',
+  )
 
   // Sync local state when URL changes via navigation (e.g. command palette)
   useEffect(() => {
@@ -64,10 +84,15 @@ export function useSearchState() {
     setTypes(parseParam(initialParams, 'type'))
     setAuthors(parseParam(initialParams, 'author'))
     setImplementors(parseParam(initialParams, 'implementor'))
-    setSort((initialParams.get('sort') as SortOption) || 'number-asc')
+    setSort((initialParams.get('sort') as SortOption) || 'relevance')
   }, [initialParams])
 
-  const allItems = useMemo(() => getAllSearchableItems(), [])
+  const docs = useDocIndex()
+  const searchIndex = useSearchIndex()
+  const allItems = useMemo(
+    () => getAllSearchableItems(docs, searchIndex),
+    [docs, searchIndex],
+  )
   const filterOptions = useMemo(() => getFilterOptions(allItems), [allItems])
 
   const deferredQuery = useDeferredValue(query)
@@ -80,7 +105,16 @@ export function useSearchState() {
         { categories, statuses, types, authors, implementors },
         sort,
       ),
-    [allItems, deferredQuery, categories, statuses, types, authors, implementors, sort],
+    [
+      allItems,
+      deferredQuery,
+      categories,
+      statuses,
+      types,
+      authors,
+      implementors,
+      sort,
+    ],
   )
 
   // Sync state to URL without triggering navigation
@@ -168,7 +202,7 @@ export function useSearchState() {
     setTypes([])
     setAuthors([])
     setImplementors([])
-    setSort('number-asc')
+    setSort('relevance')
     window.history.replaceState(null, '', pathname)
   }, [pathname])
 

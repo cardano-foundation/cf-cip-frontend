@@ -1,38 +1,63 @@
-import * as React from "react"
-import { Slot } from "@radix-ui/react-slot"
-import { cva, type VariantProps } from "class-variance-authority"
+import * as React from 'react'
+import { Slot } from '@radix-ui/react-slot'
+import { cva, type VariantProps } from 'class-variance-authority'
 
-import { cn } from "@/lib/utils"
+import { cn } from '@/lib/utils'
 
+// cardano.org DS buttons: pill, Chivo Light, colours from semantic tokens.
+// Hover / press use the shared 10% / 20% state layer (globals.css), focus uses
+// the global :focus-visible outline. Use at most one `accent` per view.
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent font-light whitespace-nowrap select-none disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default:
-          "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90",
-        destructive:
-          "bg-destructive text-white shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
-        outline:
-          "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50",
+        // DS Primary: brand blue in both themes
+        default: 'state-layer border-brand bg-brand text-on-brand',
+        // DS Secondary: text colour as fill (Obsidian in Light, Clarity in Dark)
         secondary:
-          "bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80",
+          'state-layer border-secondary bg-secondary text-secondary-foreground',
+        // DS Accent: Photon with Obsidian text in both themes
+        accent:
+          'state-layer border-(--site-photon) bg-(--site-photon) text-(--site-obsidian)',
+        // DS Outline: accent border and text (blue in Light, Photon in Dark)
+        outline:
+          'state-layer border-accent-text bg-transparent text-accent-text',
+        // DS Ghost: weak tint fill with accent border and text
+        tint: 'state-layer border-accent-text bg-tint-weak text-accent-text',
+        // shadcn ghost, borderless: icon buttons and quiet actions. The open
+        // fill keys on data-state, not aria-expanded, so a disclosure toggle
+        // (e.g. the TOC collapse button) does not look pressed at rest.
         ghost:
-          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline",
+          'bg-transparent transition-colors duration-(--site-duration-fast) ease-site hover:bg-tint-weak hover:text-foreground active:bg-tint-strong data-[state=open]:bg-tint-strong',
+        link: 'rounded-sm text-accent-text underline decoration-1 underline-offset-[0.2em] hover:decoration-2',
+        destructive:
+          'state-layer border-destructive bg-destructive text-destructive-foreground',
       },
       size: {
-        default: "h-9 px-4 py-2 has-[>svg]:px-3",
-        sm: "h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5",
-        lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
-        icon: "size-9",
+        // DS button: 50px, Body Base
+        lg: 'h-[50px] px-6 text-body has-[>svg]:px-5',
+        default: 'h-10 px-5 text-base has-[>svg]:px-4',
+        // dense UI: toolbars, filters, popovers
+        sm: 'h-8 gap-1.5 px-3.5 text-body-sm has-[>svg]:px-3',
+        icon: 'size-9',
+        'icon-sm': "size-7 [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
+    compoundVariants: [
+      { variant: 'link', size: 'lg', className: 'h-auto px-0 has-[>svg]:px-0' },
+      {
+        variant: 'link',
+        size: 'default',
+        className: 'h-auto px-0 has-[>svg]:px-0',
+      },
+      { variant: 'link', size: 'sm', className: 'h-auto px-0 has-[>svg]:px-0' },
+    ],
     defaultVariants: {
-      variant: "default",
-      size: "default",
+      variant: 'default',
+      size: 'default',
     },
-  }
+  },
 )
 
 function Button({
@@ -41,11 +66,11 @@ function Button({
   size,
   asChild = false,
   ...props
-}: React.ComponentProps<"button"> &
+}: React.ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
   }) {
-  const Comp = asChild ? Slot : "button"
+  const Comp = asChild ? Slot : 'button'
 
   return (
     <Comp

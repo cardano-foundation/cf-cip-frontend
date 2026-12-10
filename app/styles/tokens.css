@@ -1,0 +1,392 @@
+/* =============================================================================
+ * cips.cardano.org design tokens
+ *
+ * The three blocks below (:root, html[data-theme="dark"] and the 996px
+ * "Mobile" block) are a verbatim port of the cardano.org token block
+ * (cardano-org, branch feat/design-tokens, src/css/custom.css). Only the
+ * docsearch, showcase and navbar-link tokens were dropped; they do not apply
+ * here. The --ifm-* names are kept as plain CSS variables because the
+ * semantic --site-* tokens reference them. There is no Infima on this site.
+ *
+ * Do not edit values here to restyle a component. Change the component to
+ * use a different semantic token instead. Additions specific to this site
+ * live in the "cips.cardano.org additions" block after the port.
+ *
+ * This is the only file in the repo that may contain hex colour values.
+ * Theme switching: next-themes sets data-theme="light|dark" on <html>.
+ * ========================================================================== */
+
+/* ============================ Design tokens ============================
+ * Source of truth: the Cardano.org Design System file in Figma. It has two
+ * variable collections, and every variable names the CSS variable(s) it
+ * writes to here:
+ *   - "Cardano.org Tokens", modes Light and Dark. Light values live in :root,
+ *     Dark values in the html[data-theme="dark"] block below. That block
+ *     needs the html prefix to win over Infima's own html[data-theme='dark']
+ *     defaults for the neutral ramp and surfaces.
+ *   - "Viewport", modes Desktop and Mobile. Desktop values live in :root,
+ *     Mobile values in the max-width: 996px block below.
+ * Groups follow the Figma groups: base, semantic, type, dimension, effect,
+ * motion, product, component. Use semantic tokens first. Use base tokens
+ * only when a value must stay the same in both modes, such as artwork.
+ * Canonical breakpoints (docs only, CSS vars cannot be used in @media):
+ *   996px primary (navbar/sidebar collapse) · 768px tablet · 480px mobile
+ * Documentation: docs/get-involved/design-tokens.md
+ * ===================================================================== */
+:root {
+  /* ---- base/brand: brand guideline colors, fixed in both modes ---- */
+  --site-obsidian: #000629;
+  --site-clarity: #fffaf3;
+  --site-cardano-blue: #0033ad;
+  /* Height of the sticky navbar (Figma 85px, 64px on phones). Set here, not
+     only on .navbar, so the Docusaurus anchor offset, the docs sidebar and
+     table of contents, and sticky page elements clear the bar. */
+  --ifm-navbar-height: 85px;
+  --site-photon: #ffb122;
+  --site-purple: #968cc3;
+  --site-white: #ffffff;
+  --site-black: #000000;
+  --ifm-color-white: var(--site-white);
+
+  /* ---- base/secondary: secondary brand colors, fixed in both modes ---- */
+  --site-deep-blue: #06187d; /* Pantone 2575 C */
+  --site-neutral-grey: #aca6a6; /* Pantone Cool Gray 4 */
+  --site-slate: #5f6b85; /* Pantone 7545 C */
+  --site-teal: #2fb7a8; /* Pantone 3262 C */
+  --site-pedal: #c7c2e6; /* Pantone 7443 C */
+  --site-obsidian-2: #0e1a40; /* lifted dark surface, not in the brand guide */
+
+  /* ---- base/site: colors the site needs that the guidelines don't list ---- */
+  --site-muted-on-dark: #a6b2ce; /* body text on Obsidian bands */
+  --site-tint-card: #e9ebf8; /* "In plain terms" card */
+
+  /* ---- base/primary-scale: brand blue ramp, lightens in dark mode ---- */
+  --ifm-color-primary: #0033ad;
+  --ifm-color-primary-dark: #002a8e;
+  --ifm-color-primary-darker: #00257d;
+  --ifm-color-primary-darkest: #001f68;
+  --ifm-color-primary-light: #0038be;
+  --ifm-color-primary-lighter: #003bc7;
+  --ifm-color-primary-lightest: #0042e1;
+  /* RGB triple for rgba() usage; Infima does not define this by default. */
+  --ifm-color-primary-rgb: 0, 51, 173;
+
+  /* ---- base/neutral: grey ramp, mirrored in dark mode ---- */
+  --ifm-color-emphasis-100: #f7f3ed;
+  --ifm-color-emphasis-200: #ebe7e3;
+  --ifm-color-emphasis-300: #d9d5d5;
+  --ifm-color-emphasis-400: #b3b1b6;
+  --ifm-color-emphasis-500: #8c8c98;
+  --ifm-color-emphasis-600: #66687a;
+  --ifm-color-emphasis-700: #40435c;
+  --ifm-color-emphasis-800: #212643;
+  --ifm-color-emphasis-900: var(--site-obsidian);
+  --ifm-color-content: var(--site-text-primary);
+
+  /* ---- semantic/surface: backgrounds ---- */
+  --site-surface-page: var(--site-clarity);
+  --site-surface-raised: var(--site-tint-card);
+  --site-surface-inverse: var(--site-obsidian);
+  --site-surface-brand: var(--site-cardano-blue);
+  --site-surface-card: var(--site-white);
+  --ifm-color-emphasis-0: var(--site-surface-page);
+  --ifm-background-surface-color: var(--site-surface-card);
+  --ifm-card-background-color: var(--site-surface-card);
+
+  /* ---- semantic/text: each paired with the surface it sits on ---- */
+  --site-text-primary: var(--site-obsidian);
+  --site-text-secondary: var(--site-slate);
+  --site-text-on-inverse: var(--site-clarity);
+  --site-text-on-inverse-secondary: var(--site-muted-on-dark);
+  --site-text-on-brand: var(--site-clarity);
+  --site-text-accent: var(--ifm-color-primary);
+  --ifm-color-emphasis-1000: var(--site-text-primary);
+  --ifm-color-secondary-darkest: var(--site-text-secondary);
+
+  /* ---- semantic/border: hairlines and outlines ---- */
+  --site-border: var(--ifm-color-emphasis-300);
+  --site-border-on-inverse: rgba(255, 250, 243, 0.2);
+
+  /* ---- semantic/status ---- */
+  --site-success: #2da06a;
+  --site-warning: #d97706;
+  --site-danger: #dc3545;
+  --site-info: var(--ifm-color-primary);
+  --ifm-color-warning: var(--site-warning);
+  --ifm-color-danger: var(--site-danger);
+
+  /* ---- semantic/tint: translucent primary for soft fills and hovers ---- */
+  --site-tint-weak: rgba(var(--ifm-color-primary-rgb), 0.06);
+  --site-tint-strong: rgba(var(--ifm-color-primary-rgb), 0.12);
+
+  /* ---- semantic/activity: on-chain activity figures and live dots on app
+     cards, 5.3:1 on its own 12% tint ---- */
+  --site-activity: #1b6e4e;
+  --site-activity-rgb: 27, 110, 78;
+
+  /* ---- type/weight (Chivo; the family is set on body and headings below) ---- */
+  --site-fw-light: 300;
+  --site-fw-regular: 400;
+  --site-fw-semibold: 600;
+
+  /* ---- type (Viewport collection, Desktop): size, line height as a
+     ratio, tracking in em. Tracking tokens exist only for the roles whose
+     tracking changes between Desktop and Mobile. ---- */
+  --site-fs-display: 6.875rem; /* 110px */
+  --site-fs-h1: 3.5rem; /* 56px */
+  --site-fs-h2: 2.25rem; /* 36px */
+  --site-fs-h3: 2.125rem; /* 34px */
+  --site-fs-h4: 1.625rem; /* 26px */
+  --site-fs-h5: 1.375rem; /* 22px */
+  --site-fs-eyebrow: 1.125rem; /* 18px */
+  --site-fs-stat: 6.25rem; /* 100px */
+  --site-fs-body: 1.125rem; /* 18px */
+  --site-fs-small: 0.875rem; /* 14px */
+  --site-fs-xs: 0.75rem; /* 12px */
+  --site-type-display-lh: 0.9;
+  --site-type-h1-lh: 1;
+  --site-type-h2-lh: 1.1;
+  --site-type-h3-lh: 1.15;
+  --site-type-h4-lh: 1.25;
+  --site-type-h5-lh: 1.4;
+  --site-type-eyebrow-lh: 1;
+  --site-type-utility-lh: 0.8;
+  --site-type-body-lh: 1.65;
+  --site-type-body-bold-lh: 1.65;
+  --site-type-small-lh: 1.65;
+  --site-type-small-bold-lh: 1.65;
+  --site-type-xs-lh: 1.4;
+  --site-type-display-ls: -0.02em;
+  --site-type-h1-ls: -0.015em;
+  --site-type-h2-ls: -0.02em;
+  --site-type-h3-ls: -0.02em;
+  --site-type-utility-ls: -0.04em;
+
+  /* ---- dimension/space: 4px-based spacing scale ---- */
+  --site-space-3xs: 0.25rem;
+  --site-space-2xs: 0.5rem;
+  --site-space-xs: 0.75rem;
+  --site-space-sm: 1rem;
+  --site-space-md: 1.5rem;
+  --site-space-lg: 2rem;
+  --site-space-xl: 3rem;
+  --site-space-2xl: 4rem;
+  --site-space-3xl: 6rem;
+
+  /* ---- dimension/radius ---- */
+  --site-radius-sm: 6px;
+  --site-radius-md: 8px;
+  --site-radius-lg: 12px;
+  --site-radius-xl: 16px;
+  --site-radius-pill: 999px;
+
+  /* ---- dimension/layout ---- */
+  --site-content-max: 1280px;
+  --site-measure: 672px; /* readable line length for body text */
+  --site-section-space-sm: 2rem; /* 32px */
+  --site-section-space-md: 5rem; /* 80px */
+  --site-section-space-lg: 7.5rem; /* 120px */
+  /* Viewport collection: 80px on Desktop, 20px on Mobile. Fluid between
+     the two instead of switching at a breakpoint. */
+  --site-page-margin: clamp(1.25rem, 5.5vw, 5rem);
+
+  /* ---- effect/shadow (dark-mode values in the dark block) ---- */
+  --site-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --site-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --site-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1);
+  --site-shadow-lg: 0 12px 24px rgba(0, 0, 0, 0.12);
+
+  /* ---- effect/focus: box-shadow ring; the outline baseline is global below ---- */
+  --site-focus-ring: 0 0 0 2px rgba(var(--ifm-color-primary-rgb), 0.5);
+
+  /* ---- motion (all drop to zero with reduced motion, see below) ---- */
+  --site-duration-fast: 150ms;
+  --site-duration-base: 200ms;
+  --site-duration-slow: 300ms;
+  --site-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --site-lift-xs: -1px;
+  --site-lift: -2px;
+  --site-lift-md: -3px;
+  --site-lift-lg: -4px;
+  --site-nudge: 3px;
+
+  /* ---- product/tier: quiz result badges ---- */
+  --site-tier-gold: var(--site-photon);
+  --site-tier-silver: #8e9aab;
+  --site-tier-bronze: #c98b5e;
+  /* Tier fills are light in both themes, so the ink keeps the same dark
+     value in dark mode instead of inverting with the rest of the palette. */
+  --site-tier-ink: #1b2333;
+
+  /* ---- product/role: one accent per group that votes, used wherever the
+     site tells the groups apart (charts, diagrams, legends). Hues and
+     lightness are chosen so the four stay apart under protanopia,
+     deuteranopia and tritanopia, and every value meets 4.5:1 on white, so
+     small text can use them too. ---- */
+  --site-role-drep: #0033ad;
+  --site-role-committee: #0077cc;
+  --site-role-pool: #d6336c;
+  --site-role-funding: #a16207;
+
+  /* ---- product/vote: Yes and No differ in lightness as well as hue, so
+     they stay apart for red-green color blindness. Abstain is a neutral. ---- */
+  --site-vote-yes: #075e35;
+  --site-vote-no: #d1440c;
+  --site-vote-abstain: #6b7280;
+
+  /* ---- component/misc ---- */
+  --ifm-code-font-size: 95%;
+  --ifm-footer-link-hover-color: #6684ce;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+}
+
+/* Dark mode ("Cardano.org Tokens", Dark). Base brand and secondary colors
+   stay fixed, so artwork keeps its colors. */
+html[data-theme="dark"] {
+  /* base/primary-scale */
+  --ifm-color-primary: #6684ce;
+  --ifm-color-primary-dark: #3d63bf;
+  --ifm-color-primary-darker: #3657a8;
+  --ifm-color-primary-darkest: #2d488c;
+  --ifm-color-primary-light: #7d97d5;
+  --ifm-color-primary-lighter: #89a0d9;
+  --ifm-color-primary-lightest: #acbce4;
+  --ifm-color-primary-rgb: 102, 132, 206;
+
+  /* base/neutral, mirrored */
+  --ifm-color-emphasis-100: var(--site-obsidian);
+  --ifm-color-emphasis-200: #212643;
+  --ifm-color-emphasis-300: #40435c;
+  --ifm-color-emphasis-400: #66687a;
+  --ifm-color-emphasis-500: #8c8c98;
+  --ifm-color-emphasis-600: #b3b1b6;
+  --ifm-color-emphasis-700: #d9d5d5;
+  --ifm-color-emphasis-800: #ebe7e3;
+  --ifm-color-emphasis-900: #f7f3ed;
+  --ifm-color-content: var(--site-text-primary);
+
+  /* semantic/surface */
+  --site-surface-page: var(--site-obsidian);
+  --site-surface-raised: var(--site-obsidian-2);
+  --site-surface-card: var(--site-obsidian-2);
+  --ifm-color-emphasis-0: var(--site-surface-page);
+  --ifm-background-surface-color: var(--site-surface-card);
+  --ifm-card-background-color: var(--site-surface-card);
+
+  /* semantic/text */
+  --site-text-primary: var(--site-clarity);
+  --site-text-secondary: var(--site-muted-on-dark);
+  --site-text-accent: var(--site-photon);
+  --ifm-color-emphasis-1000: var(--site-text-primary);
+  --ifm-color-secondary-darkest: var(--site-text-secondary);
+
+  /* semantic/border */
+  --site-border: rgba(255, 250, 243, 0.2);
+
+  /* semantic/status */
+  --site-success: #46b883;
+  --site-warning: #e0932a;
+  --site-danger: #e5686d;
+
+  /* semantic/activity */
+  --site-activity: #4cc38a;
+  --site-activity-rgb: 76, 195, 138;
+
+  /* effect/shadow */
+  --site-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --site-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --site-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --site-shadow-lg: 0 12px 24px rgba(0, 0, 0, 0.55);
+
+  /* product/tier, brighter for dark backgrounds */
+  --site-tier-silver: #a3aebf;
+
+  /* product/role and product/vote, lifted for dark backgrounds */
+  --site-role-drep: #8fb1ff;
+  --site-role-committee: #089667;
+  --site-role-pool: #ff8fb8;
+  --site-role-funding: #f0c040;
+  --site-vote-yes: #8ff0b8;
+  --site-vote-no: #e5683d;
+  --site-vote-abstain: #9aa1ad;
+
+  /* component/misc */
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+}
+
+/* Mobile ("Viewport", Mobile). Type switches at the primary breakpoint. */
+@media (max-width: 996px) {
+  :root {
+    --ifm-navbar-height: 64px;
+    --site-fs-display: 3.5rem; /* 56px */
+    --site-fs-h1: 2.25rem; /* 36px */
+    --site-fs-h2: 1.75rem; /* 28px */
+    --site-fs-h3: 1.625rem; /* 26px */
+    --site-fs-h4: 1.125rem; /* 18px */
+    --site-fs-eyebrow: 1rem; /* 16px */
+    --site-fs-stat: 3.75rem; /* 60px */
+    --site-fs-body: 1rem; /* 16px */
+    --site-type-h4-lh: 1.3;
+    --site-type-eyebrow-lh: 1.4;
+    --site-type-body-lh: 1.6;
+    --site-type-body-bold-lh: 1.6;
+    --site-type-small-lh: 1.6;
+    --site-type-small-bold-lh: 1.6;
+    --site-type-display-ls: -0.025em;
+    --site-type-h1-ls: -0.02em;
+    --site-type-h2-ls: -0.015em;
+    --site-type-h3-ls: -0.015em;
+    --site-type-utility-ls: -0.01em;
+  }
+}
+
+/* ============================ cips.cardano.org additions ====================
+ * Tokens the cardano.org port lacks. Keep them in the same naming scheme.
+ * ========================================================================== */
+:root {
+  /* semantic/surface: hero bands. In the Figma DS (ALL_SCOPES) but missing
+     from cardano-org custom.css: brand blue in Light, Obsidian in Dark. */
+  --site-surface-hero: var(--site-surface-brand);
+
+  /* type/family. The DS has no font-family token. Chivo and Chivo Mono are
+     loaded by next/font in app/layout.tsx, which sets --font-chivo and
+     --font-chivo-mono on <html>. Neither font has arrows, most Greek letters
+     or box drawing, so the stacks fall back per glyph to system fonts. */
+  --site-font-sans: var(--font-chivo), ui-sans-serif, system-ui,
+    'Segoe UI Symbol', 'Noto Sans Symbols 2', sans-serif;
+  --site-font-mono: var(--font-chivo-mono), ui-monospace, 'SF Mono', Menlo,
+    Consolas, 'DejaVu Sans Mono', monospace;
+
+  /* semantic/status-dot: an unlabelled status dot (8px, non-text, needs
+     3:1). The Light status tones are too pale on the tint-strong active
+     row, so the dots use darker steps of the same hues. Dark keeps the
+     status tones, which clear 3:1 on Obsidian and its tints. */
+  --site-status-dot-info: var(--site-info);
+  --site-status-dot-success: #237f55;
+  --site-status-dot-warning: #b45309;
+  --site-status-dot-neutral: #6b6b76;
+}
+
+html[data-theme='dark'] {
+  --site-surface-hero: var(--site-surface-inverse);
+  --site-status-dot-success: var(--site-success);
+  --site-status-dot-warning: var(--site-warning);
+  --site-status-dot-neutral: var(--ifm-color-emphasis-500);
+}
+
+/* Reduced motion (verbatim from cardano-org): the motion tokens drop to zero,
+   so every transition and hover lift built on them stops without a block of
+   its own. The scroll-behavior and :focus-visible baselines live in the base
+   layer of app/globals.css, so Tailwind utilities can still override them. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --site-duration-fast: 0ms;
+    --site-duration-base: 0ms;
+    --site-duration-slow: 0ms;
+    --site-lift-xs: 0px;
+    --site-lift: 0px;
+    --site-lift-md: 0px;
+    --site-lift-lg: 0px;
+    --site-nudge: 0px;
+  }
+}
