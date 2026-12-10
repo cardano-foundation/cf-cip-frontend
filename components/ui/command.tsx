@@ -27,17 +27,22 @@ export function CommandInput({
       value={value}
       onChange={(e) => onValueChange(e.target.value)}
       placeholder={placeholder}
-      className={cn('h-8', className)}
+      className={cn('h-9 text-body-sm', className)}
     />
   )
 }
 
+// Passes id, role and aria-* through, so a caller can make it a listbox
 export const CommandList = React.forwardRef<
   HTMLDivElement,
-  React.PropsWithChildren<{ className?: string }>
->(({ className, children }, ref) => {
+  React.ComponentPropsWithoutRef<'div'>
+>(({ className, children, ...props }, ref) => {
   return (
-    <div ref={ref} className={cn('max-h-60 overflow-auto', className)}>
+    <div
+      ref={ref}
+      className={cn('max-h-60 overflow-auto', className)}
+      {...props}
+    >
       {children}
     </div>
   )
@@ -46,7 +51,9 @@ CommandList.displayName = 'CommandList'
 
 export function CommandEmpty({ children }: React.PropsWithChildren<{}>) {
   return (
-    <div className="text-muted-foreground px-2 py-1 text-sm">{children}</div>
+    <div className="px-3 py-2 text-body-sm text-muted-foreground">
+      {children}
+    </div>
   )
 }
 
@@ -67,8 +74,10 @@ export function CommandItem({
       type="button"
       onClick={onSelect}
       className={cn(
-        'hover:bg-accent hover:text-accent-foreground flex w-full items-center justify-start rounded-sm px-2 py-1 text-left text-sm',
-        active && 'bg-accent text-accent-foreground',
+        // DS menu row: Body Small, radius md, weak tint on hover, strong
+        // tint for the active row
+        'flex w-full cursor-pointer items-center justify-start rounded-md px-3 py-2 text-left text-body-sm text-foreground transition-colors duration-(--site-duration-fast) ease-site hover:bg-tint-weak focus-visible:outline-offset-0',
+        active && 'bg-tint-strong',
         className,
       )}
       {...props}

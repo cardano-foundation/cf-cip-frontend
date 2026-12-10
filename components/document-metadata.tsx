@@ -1,25 +1,22 @@
 import Link from 'next/link'
-import { Fragment } from 'react'
-import { Separator } from '@/components/ui/separator'
+import { Fragment, type ReactNode } from 'react'
+import { ExternalLinkIcon, InfoIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tag } from '@/components/ui/tag'
+import { StatusPill } from '@/components/status-pill'
+import { CollapsibleChips } from '@/components/collapsible-chips'
 import {
   Tooltip,
   TooltipTrigger,
   TooltipContent,
 } from '@/components/ui/tooltip'
-import {
-  CalendarIcon,
-  UserIcon,
-  GitBranchIcon,
-  ExternalLinkIcon,
-  FileTextIcon,
-  TagIcon,
-  ClockIcon,
-  FlagIcon,
-  FolderIcon,
-  LightbulbIcon,
-  TargetIcon,
-} from 'lucide-react'
 import type { LinkEntry } from '@/lib/link-entries'
+import { statusInfo, statusKey, statusParts } from '@/lib/status'
+import { contactHref, isEmailHref } from '@/lib/contact'
+
+// Content link style (DS): accent text, always underlined.
+const contentLink =
+  'text-accent-text underline decoration-1 underline-offset-[0.2em] hover:decoration-2'
 
 // Fallback chip text for link entries without an authored label
 function deriveLinkLabel(url: string): string {
@@ -53,12 +50,32 @@ function deriveLinkLabel(url: string): string {
   }
 }
 
+// 'CIP-0030 | Events API' on CIP-0030's own page -> 'Events API': the
+// prefix repeats the page's ID on most chips and hides what differs.
+function stripOwnPrefix(label: string, docRef?: string): string {
+  if (!docRef) return label
+  const match = docRef.match(/^(CIP|CPS)-0*(\d+)$/)
+  if (!match) return label
+  const own = new RegExp(`^${match[1]}-?0*${match[2]}\\s*[|:–—-]\\s*`, 'i')
+  const stripped = label.replace(own, '').trim()
+  return stripped || label
+}
+
+// The trailing number of a GitHub pull request, issue or discussion URL
+function threadNumber(url: string): string | null {
+  return (
+    url.match(/github\.com\/[^/]+\/[^/]+\/(?:pull|issues|discussions)\/(\d+)/)?.[1] ??
+    null
+  )
+}
+
 // Fill in missing labels from the URL and disambiguate repeats so two
-// chips never share the same accessible name.
-function resolveLinkLabels(links: LinkEntry[]) {
+// chips never share the same accessible name: by thread number where the
+// URL has one ('GitHub Issue #169'), otherwise by position.
+function resolveLinkLabels(links: LinkEntry[], docRef?: string) {
   const resolved = links.map((link) => ({
     url: link.url,
-    label: link.label || deriveLinkLabel(link.url),
+    label: stripOwnPrefix(link.label || deriveLinkLabel(link.url), docRef),
   }))
 
   const counts = new Map<string, number>()
@@ -69,56 +86,162 @@ function resolveLinkLabels(links: LinkEntry[]) {
   const seen = new Map<string, number>()
   return resolved.map((link) => {
     if ((counts.get(link.label) ?? 0) < 2) return link
+    const number = threadNumber(link.url)
+    if (number) return { ...link, label: `${link.label} #${number}` }
     const ordinal = (seen.get(link.label) ?? 0) + 1
     seen.set(link.label, ordinal)
     return { ...link, label: `${link.label} (${ordinal})` }
   })
 }
 
-function LinkChips({
-  links,
-  tooltip,
-  chipClassName,
+// One DS "facts" row: label in Body Small secondary, value in Body Small
+// primary. Rows are separated by hairlines (divide-y on the list). Every
+// row's first line is one 35px control tall, text or chips, so the labels
+// fall at an even rhythm down the card and each sits level with its value.
+function Fact({
+  label,
+  controls = false,
+  children,
 }: {
-  links: LinkEntry[]
-  tooltip: string
-  chipClassName: string
+  label: string
+  controls?: boolean
+  children: ReactNode
 }) {
   return (
+    <div className="grid min-w-0 gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-6">
+      <dt className="text-body-sm text-muted-foreground sm:py-1.5">{label}</dt>
+      <dd
+        className={
+          controls
+            ? 'text-body-sm text-foreground min-w-0 font-semibold break-words'
+            : 'text-body-sm text-foreground min-w-0 font-semibold break-words sm:py-1.5'
+        }
+      >
+        {children}
+      </dd>
+    </div>
+  )
+}
+
+// Text with CIP-NNNN / CPS-NNNN references linked to their pages.
+function LinkedRefs({ text }: { text: string }) {
+  return (
     <>
-      {resolveLinkLabels(links).map((link, index) => {
-        const isExternal = !link.url.startsWith('/')
-        return (
-          <Tooltip key={index}>
-            <TooltipTrigger asChild>
-              <Link
-                href={link.url}
-                {...(isExternal
-                  ? { target: '_blank', rel: 'noopener noreferrer' }
-                  : {})}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${chipClassName}`}
-              >
-                {link.label}
-                {isExternal && <ExternalLinkIcon className="h-3 w-3" />}
-              </Link>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{tooltip}</p>
-              <p className="text-xs opacity-80">{link.url}</p>
-            </TooltipContent>
-          </Tooltip>
-        )
-      })}
+      {statusParts(text).map((part, index) =>
+        part.href ? (
+          <Link key={index} href={part.href} className={contentLink}>
+            {part.text}
+          </Link>
+        ) : (
+          <Fragment key={index}>{part.text}</Fragment>
+        ),
+      )}
     </>
   )
 }
 
+// 'Inactive (superseded by CIP-0121)' -> 'Superseded by CIP-0121'. The
+// status word itself is shown by the pill.
+function statusReason(status: string): string {
+  const trimmed = status.trim()
+  const rest = trimmed
+    .slice(statusKey(trimmed).length)
+    .trim()
+    .replace(/^[:\-–—]\s*/, '')
+    .replace(/^\(([\s\S]*)\)$/, '$1')
+    .trim()
+  return rest.charAt(0).toUpperCase() + rest.slice(1)
+}
+
+// UTC, so the build machine's timezone cannot shift the day
+function formatLongDate(date: string) {
+  return new Date(date).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+// External link chips (Discussions, Comments, Solution To, ...): DS Tag
+// outline with an external-link icon. Internal document links get no icon.
+function LinkChip({
+  href,
+  label,
+  tooltip,
+}: {
+  href: string
+  label: string
+  tooltip: string
+}) {
+  const isExternal = !href.startsWith('/')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Tag asChild variant="outline">
+          <Link
+            href={href}
+            {...(isExternal
+              ? { target: '_blank', rel: 'noopener noreferrer' }
+              : {})}
+          >
+            {/* Long thread titles truncate inside the pill; the tooltip
+                carries the full text. */}
+            <span className="min-w-0 truncate">{label}</span>
+            {isExternal && <ExternalLinkIcon aria-hidden="true" />}
+          </Link>
+        </Tag>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-sm">
+        <p>{tooltip}</p>
+        <p className="font-semibold">{label}</p>
+        <p className="text-on-inverse-secondary break-all">{href}</p>
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+function linkChips(links: LinkEntry[], tooltip: string, docRef?: string) {
+  return resolveLinkLabels(links, docRef).map((link, index) => (
+    <LinkChip key={index} href={link.url} label={link.label} tooltip={tooltip} />
+  ))
+}
+
+function LinkChips({
+  links,
+  tooltip,
+  docRef,
+}: {
+  links: LinkEntry[]
+  tooltip: string
+  docRef?: string
+}) {
+  return (
+    <>
+      {resolveLinkLabels(links, docRef).map((link, index) => (
+        <LinkChip
+          key={index}
+          href={link.url}
+          label={link.label}
+          tooltip={tooltip}
+        />
+      ))}
+    </>
+  )
+}
+
+function ChipList({ children }: { children: ReactNode }) {
+  return <div className="flex min-w-0 flex-wrap gap-2">{children}</div>
+}
+
 function parseAuthors(authors: string[]) {
   return authors.map((author) => {
-    const [name, email] = author.split('<')
+    const [name, contact] = author.split('<')
+    const value = contact ? contact.replace('>', '').trim() : null
     return {
       name: name.trim(),
-      email: email ? email.replace('>', '').trim() : null,
+      contact: value,
+      href: contactHref(value),
     }
   })
 }
@@ -168,12 +291,12 @@ function parseImplementors(implementors: (string | Record<string, string>)[]) {
       const name = match[1].trim()
       const contact = match[2].trim()
 
-      const isEmail = contact.includes('@') && !contact.startsWith('http')
+      const url = contactHref(contact)
 
       return {
         name,
-        url: isEmail ? `mailto:${contact}` : contact,
-        isEmail,
+        url,
+        isEmail: isEmailHref(url),
       }
     }
 
@@ -198,6 +321,8 @@ function parseImplementors(implementors: (string | Record<string, string>)[]) {
 interface DocumentMetadataProps {
   document: {
     Status: string
+    CIP?: number | string
+    CPS?: number | string
     Category?: string
     Type?: string
     Created: string
@@ -217,432 +342,264 @@ interface DocumentMetadataProps {
   type?: 'CIP' | 'CPS'
 }
 
+// The document's header facts: a card of label / value rows (cardano.org DS
+// "facts" pattern) with the status pill, people and link chips.
 export function DocumentMetadata({
   document,
   type = 'CIP',
 }: DocumentMetadataProps) {
+  const status = statusInfo(document.Status, type)
+  const reason = statusReason(document.Status)
+  const authors = parseAuthors(document.Authors ?? [])
+  const implementors = parseImplementors(document.Implementors || [])
+  const requires =
+    document.Requires &&
+    (!Array.isArray(document.Requires) || document.Requires.length > 0)
+      ? Array.isArray(document.Requires)
+        ? document.Requires.join(', ')
+        : String(document.Requires)
+      : null
+  const commentsUris = document['Comments-URI']
+    ? Array.isArray(document['Comments-URI'])
+      ? document['Comments-URI']
+      : [document['Comments-URI']]
+    : []
+  const hasDiscussions =
+    !!document['Discussions-To'] ||
+    (!!document.Discussions && document.Discussions.length > 0)
+
+  const number = type === 'CIP' ? document.CIP : document.CPS
+  const docRef =
+    number !== undefined && /^\d+$/.test(String(number))
+      ? `${type}-${String(number).padStart(4, '0')}`
+      : undefined
+  const discussionChips = [
+    ...(document['Discussions-To']
+      ? [
+          <LinkChip
+            key="discussions-to"
+            href={document['Discussions-To']}
+            label="Discussion thread"
+            tooltip="Join the discussion"
+          />,
+        ]
+      : []),
+    ...linkChips(document.Discussions ?? [], 'Join the discussion', docRef),
+  ]
+  const updated =
+    document.Updated && document.Updated !== document.Created
+      ? document.Updated
+      : null
+
   return (
-    <div className="bg-card/50 space-y-6 rounded-xl border p-6">
-      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="flex items-start gap-3">
-          <FlagIcon className="text-primary/70 mt-0.5 h-4 w-4 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-              Status
+    <div className="bg-card rounded-lg border p-6">
+      <dl className="divide-y">
+        <Fact label="Status" controls>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="flex items-center gap-1">
+              <StatusPill status={document.Status} />
+              {status && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      asChild
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-muted-foreground"
+                    >
+                      <Link
+                        href={status.href}
+                        aria-label={`${status.description} About statuses`}
+                      >
+                        <InfoIcon aria-hidden="true" />
+                      </Link>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-64">
+                    <p>{status.description}</p>
+                    {/* The pointer can move onto the tooltip, so this line
+                        is a real link. Keyboard users reach the same page
+                        through the icon, so it stays out of the tab order. */}
+                    <Link
+                      href={status.href}
+                      tabIndex={-1}
+                      className="text-on-inverse-secondary hover:text-on-inverse underline decoration-1 underline-offset-[0.2em]"
+                    >
+                      More about statuses
+                    </Link>
+                  </TooltipContent>
+                </Tooltip>
+              )}
             </div>
-            <div className="text-foreground text-sm font-medium">
-              {document.Status}
-            </div>
+            {reason && (
+              <span className="text-muted-foreground font-light">
+                <LinkedRefs text={reason} />
+              </span>
+            )}
           </div>
-        </div>
+        </Fact>
 
         {document.Category && (
-          <div className="flex items-start gap-3">
-            <FolderIcon className="text-primary/70 mt-0.5 h-4 w-4 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Category
-              </div>
-              <div className="text-foreground text-sm font-medium">
-                {document.Category}
-              </div>
-            </div>
-          </div>
+          <Fact label="Category">{document.Category}</Fact>
         )}
 
-        {document.Type && (
-          <div className="flex items-start gap-3">
-            <FileTextIcon className="text-primary/70 mt-0.5 h-4 w-4 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Type
-              </div>
-              <div className="text-foreground text-sm font-medium">
-                {document.Type}
-              </div>
-            </div>
-          </div>
+        {document.Type && <Fact label="Type">{document.Type}</Fact>}
+
+        <Fact label="Created">
+          <time dateTime={document.Created}>
+            {formatLongDate(document.Created)}
+          </time>
+        </Fact>
+
+        {updated && (
+          <Fact label="Updated">
+            <time dateTime={updated}>{formatLongDate(updated)}</time>
+          </Fact>
         )}
 
-        <div className="flex items-start gap-3">
-          <CalendarIcon className="text-primary/70 mt-0.5 h-4 w-4 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-              Created
-            </div>
-            <time
-              dateTime={document.Created}
-              className="text-foreground text-sm font-medium"
-            >
-              {new Date(document.Created).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-              })}
-            </time>
-          </div>
-        </div>
+        {document.License && <Fact label="License">{document.License}</Fact>}
 
-        {document.Updated && document.Updated !== document.Created && (
-          <div className="flex items-start gap-3">
-            <ClockIcon className="text-primary/70 mt-0.5 h-4 w-4 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Updated
-              </div>
-              <time
-                dateTime={document.Updated}
-                className="text-foreground text-sm font-medium"
-              >
-                {new Date(document.Updated).toLocaleDateString('en-US', {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                })}
-              </time>
-            </div>
-          </div>
-        )}
-
-        {document.License && (
-          <div className="flex items-start gap-3">
-            <TagIcon className="text-primary/70 mt-0.5 h-4 w-4 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                License
-              </div>
-              <div className="text-foreground text-sm font-medium">
-                {document.License}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {document.Authors && document.Authors.length > 0 && (
-        <>
-          <div className="-mx-6">
-            <Separator />
-          </div>
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <UserIcon className="text-primary/70 h-4 w-4" />
-              <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                {document.Authors.length === 1 ? 'Author' : 'Authors'}
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {parseAuthors(document.Authors).map((author, index) => (
+        {authors.length > 0 && (
+          <Fact label={authors.length === 1 ? 'Author' : 'Authors'} controls>
+            <ChipList>
+              {authors.map((author, index) => (
                 <Tooltip key={index}>
                   <TooltipTrigger asChild>
-                    {author.email ? (
-                      <Link
-                        href={`mailto:${author.email}`}
-                        className="bg-secondary/60 hover:bg-secondary/80 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
-                      >
-                        {author.name}
-                      </Link>
+                    {author.href ? (
+                      <Tag asChild variant="ghost">
+                        <Link href={author.href}>{author.name}</Link>
+                      </Tag>
                     ) : (
-                      <span className="bg-secondary/60 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium">
-                        {author.name}
-                      </span>
+                      <Tag variant="ghost">{author.name}</Tag>
                     )}
                   </TooltipTrigger>
                   <TooltipContent>
                     <p>Contact {author.name}</p>
-                    {author.email && (
-                      <p className="text-xs opacity-80">{author.email}</p>
+                    {author.contact && (
+                      <p className="text-on-inverse-secondary break-all">
+                        {author.contact}
+                      </p>
                     )}
                   </TooltipContent>
                 </Tooltip>
               ))}
-            </div>
-          </div>
-        </>
-      )}
-
-      <>
-        <div className="-mx-6">
-          <Separator />
-        </div>
-        <div className="space-y-3">
-          <div className="flex items-center gap-3">
-            <GitBranchIcon className="text-primary/70 h-4 w-4" />
-            <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-              Implementors
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {(() => {
-              const parsedImplementors = parseImplementors(
-                document.Implementors || [],
-              )
-
-              if (parsedImplementors.length === 0) {
-                return (
-                  <span className="bg-muted/60 text-muted-foreground inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium">
-                    N/A
-                  </span>
-                )
-              }
-
-              return parsedImplementors.map((implementor, index) => (
-                <Tooltip key={index}>
-                  <TooltipTrigger asChild>
-                    {implementor.url ? (
-                      <Link
-                        href={implementor.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="bg-accent/60 hover:bg-accent/80 text-accent-foreground inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
-                      >
-                        {implementor.name}
-                      </Link>
-                    ) : (
-                      <span className="bg-accent/60 text-accent-foreground inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium">
-                        {implementor.name}
-                      </span>
-                    )}
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {implementor.url ? (
-                      <>
-                        <p>
-                          {implementor.isEmail
-                            ? `Contact ${implementor.name}`
-                            : `Visit ${implementor.name}`}
-                        </p>
-                        <p className="text-xs opacity-80">
-                          {implementor.isEmail
-                            ? implementor.url.replace('mailto:', '')
-                            : implementor.url}
-                        </p>
-                      </>
-                    ) : (
-                      <p>{implementor.name}</p>
-                    )}
-                  </TooltipContent>
-                </Tooltip>
-              ))
-            })()}
-          </div>
-        </div>
-      </>
-
-      {document.Requires &&
-        (!Array.isArray(document.Requires) || document.Requires.length > 0) && (
-          <>
-            <div className="-mx-6">
-              <Separator />
-            </div>
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <FileTextIcon className="text-primary/70 h-4 w-4" />
-                <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                  Requirements
-                </div>
-              </div>
-              <div className="bg-muted/50 rounded-lg p-3">
-                <div className="text-foreground font-mono text-sm">
-                  {Array.isArray(document.Requires)
-                    ? document.Requires.join(', ')
-                    : document.Requires}
-                </div>
-              </div>
-            </div>
-          </>
+            </ChipList>
+          </Fact>
         )}
 
-      {document['Comments-Summary'] && (
-        <>
-          <div className="-mx-6">
-            <Separator />
-          </div>
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <FileTextIcon className="text-primary/70 h-4 w-4" />
-              <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Comments Summary
-              </div>
-            </div>
-            <div className="text-foreground text-sm">
-              {document['Comments-Summary']}
-            </div>
-          </div>
-        </>
-      )}
-
-      {document['Post-History'] && (
-        <>
-          <div className="-mx-6">
-            <Separator />
-          </div>
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <ClockIcon className="text-primary/70 h-4 w-4" />
-              <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Post History
-              </div>
-            </div>
-            <div className="text-foreground text-sm">
-              {document['Post-History']}
-            </div>
-          </div>
-        </>
-      )}
-
-      {document['Comments-URI'] && (
-        <>
-          <div className="-mx-6">
-            <Separator />
-          </div>
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <ExternalLinkIcon className="text-primary/70 h-4 w-4" />
-              <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Comments
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {Array.isArray(document['Comments-URI']) ? (
-                document['Comments-URI'].map((uri, index) => (
+        <Fact label="Implementors" controls>
+          <ChipList>
+            {implementors.length === 0 ? (
+              <Tag variant="muted">N/A</Tag>
+            ) : (
+              implementors.map((implementor, index) =>
+                implementor.url ? (
                   <Tooltip key={index}>
                     <TooltipTrigger asChild>
-                      <Link
-                        href={uri}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-green-500/10 px-3 py-1.5 text-sm font-medium text-green-600 transition-colors hover:bg-green-500/20 dark:text-green-400"
-                      >
-                        Comment Thread {index + 1}
-                        <ExternalLinkIcon className="h-3 w-3" />
-                      </Link>
+                      <Tag asChild variant="ghost">
+                        <Link
+                          href={implementor.url}
+                          {...(implementor.isEmail
+                            ? {}
+                            : { target: '_blank', rel: 'noopener noreferrer' })}
+                        >
+                          {implementor.name}
+                        </Link>
+                      </Tag>
                     </TooltipTrigger>
                     <TooltipContent>
-                      <p>View comments</p>
-                      <p className="text-xs opacity-80">{uri}</p>
+                      <p>
+                        {implementor.isEmail
+                          ? `Contact ${implementor.name}`
+                          : `Visit ${implementor.name}`}
+                      </p>
+                      <p className="text-on-inverse-secondary break-all">
+                        {implementor.isEmail
+                          ? implementor.url.replace('mailto:', '')
+                          : implementor.url}
+                      </p>
                     </TooltipContent>
                   </Tooltip>
-                ))
-              ) : (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Link
-                      href={document['Comments-URI']}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-green-500/10 px-3 py-1.5 text-sm font-medium text-green-600 transition-colors hover:bg-green-500/20 dark:text-green-400"
-                    >
-                      Comment Thread
-                      <ExternalLinkIcon className="h-3 w-3" />
-                    </Link>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>View comments</p>
-                    <p className="text-xs opacity-80">
-                      {document['Comments-URI']}
-                    </p>
-                  </TooltipContent>
-                </Tooltip>
-              )}
-            </div>
-          </div>
-        </>
-      )}
+                ) : (
+                  <Tag key={index} variant="muted">
+                    {implementor.name}
+                  </Tag>
+                ),
+              )
+            )}
+          </ChipList>
+        </Fact>
 
-      {(document['Discussions-To'] ||
-        (document.Discussions && document.Discussions.length > 0)) && (
-        <>
-          <div className="-mx-6">
-            <Separator />
-          </div>
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <ExternalLinkIcon className="text-primary/70 h-4 w-4" />
-              <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Discussions
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {document['Discussions-To'] && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Link
-                      href={document['Discussions-To']}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-500/10 px-3 py-1.5 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-500/20 dark:text-blue-400"
-                    >
-                      Discussion Thread
-                      <ExternalLinkIcon className="h-3 w-3" />
-                    </Link>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>Join the discussion</p>
-                    <p className="text-xs opacity-80">
-                      {document['Discussions-To']}
-                    </p>
-                  </TooltipContent>
-                </Tooltip>
-              )}
-              {document.Discussions && (
-                <LinkChips
-                  links={document.Discussions}
-                  tooltip="Join the discussion"
-                  chipClassName="bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 dark:text-blue-400"
+        {requires && (
+          <Fact label="Requires">
+            <span className="font-mono font-normal">
+              <LinkedRefs text={requires} />
+            </span>
+          </Fact>
+        )}
+
+        {document['Comments-Summary'] && (
+          <Fact label="Comments summary">
+            <span className="font-light">{document['Comments-Summary']}</span>
+          </Fact>
+        )}
+
+        {document['Post-History'] && (
+          <Fact label="Post history">
+            <span className="font-light">{document['Post-History']}</span>
+          </Fact>
+        )}
+
+        {commentsUris.length > 0 && (
+          <Fact label="Comments" controls>
+            <ChipList>
+              {commentsUris.map((uri, index) => (
+                <LinkChip
+                  key={index}
+                  href={uri}
+                  label={
+                    commentsUris.length > 1
+                      ? `Comment thread ${index + 1}`
+                      : 'Comment thread'
+                  }
+                  tooltip="View comments"
                 />
-              )}
-            </div>
-          </div>
-        </>
-      )}
+              ))}
+            </ChipList>
+          </Fact>
+        )}
 
-      {document['Solution To'] && document['Solution To'].length > 0 && (
-        <>
-          <div className="-mx-6">
-            <Separator />
-          </div>
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <TargetIcon className="text-primary/70 h-4 w-4" />
-              <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Solution To
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
+        {hasDiscussions && (
+          <Fact label="Discussions" controls>
+            <CollapsibleChips>{discussionChips}</CollapsibleChips>
+          </Fact>
+        )}
+
+        {document['Solution To'] && document['Solution To'].length > 0 && (
+          <Fact label="Solution to" controls>
+            <ChipList>
               <LinkChips
                 links={document['Solution To']}
                 tooltip="View problem statement"
-                chipClassName="bg-purple-500/10 text-purple-600 hover:bg-purple-500/20 dark:text-purple-400"
+                docRef={docRef}
               />
-            </div>
-          </div>
-        </>
-      )}
-
-      {document['Proposed Solutions'] &&
-        document['Proposed Solutions'].length > 0 && (
-          <>
-            <div className="-mx-6">
-              <Separator />
-            </div>
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <LightbulbIcon className="text-primary/70 h-4 w-4" />
-                <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                  Proposed Solutions
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <LinkChips
-                  links={document['Proposed Solutions']}
-                  tooltip="View proposed solution"
-                  chipClassName="bg-purple-500/10 text-purple-600 hover:bg-purple-500/20 dark:text-purple-400"
-                />
-              </div>
-            </div>
-          </>
+            </ChipList>
+          </Fact>
         )}
+
+        {document['Proposed Solutions'] &&
+          document['Proposed Solutions'].length > 0 && (
+            <Fact label="Proposed solutions" controls>
+              <CollapsibleChips>
+                {linkChips(
+                  document['Proposed Solutions'],
+                  'View proposed solution',
+                  docRef,
+                )}
+              </CollapsibleChips>
+            </Fact>
+          )}
+      </dl>
     </div>
   )
 }

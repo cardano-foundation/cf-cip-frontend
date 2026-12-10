@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import {
   ExternalLinkIcon,
   FileTextIcon,
@@ -8,61 +9,75 @@ import {
   CodeIcon,
 } from 'lucide-react'
 
+// Outline pill on the brand band: on-brand border and text instead of the
+// accent colour, which would vanish on Cardano Blue in Light.
+const onBrandOutline =
+  'border-on-brand text-on-brand focus-visible:outline-on-brand'
+
+// Safety net for narrow columns (320px phones, or md with the sidebar open):
+// let the 50px pill grow and wrap its label instead of overflowing the band.
+const wrappingCta =
+  'h-auto min-h-[50px] max-w-full py-3 text-center whitespace-normal'
+
 export default function About() {
   return (
-    <div className="flex justify-center pt-16 pb-8">
-      <div className="w-full max-w-7xl px-4 sm:px-6 lg:px-12">
-        <div className="space-y-16">
-          <section className="space-y-8 text-center">
-            <div className="space-y-6">
-              <h1 className="text-4xl leading-tight font-bold tracking-tight sm:text-5xl lg:text-6xl xl:text-7xl">
+    <div className="flex w-full min-w-0 justify-center pt-[calc(var(--island-clearance,3.625rem)+var(--site-space-md))] pb-8">
+      <div className="w-full max-w-7xl min-w-0 px-4 sm:px-6 lg:px-12">
+        <div className="flex flex-col gap-(--site-section-space-sm) lg:gap-(--site-section-space-md)">
+          <section className="flex flex-col gap-8">
+            <div className="flex flex-col gap-4">
+              <p className="text-eyebrow eyebrow text-accent-text">About</p>
+              <h1 className="max-w-4xl text-h1 text-balance">
                 Cardano Improvement Proposals
               </h1>
-              <p className="text-muted-foreground mx-auto max-w-4xl text-lg sm:text-xl lg:text-2xl">
+              <p className="max-w-(--site-measure) text-body text-muted-foreground">
                 The formal process for proposing, discussing, and implementing
-                changes to the Cardano ecosystem
+                changes to the Cardano ecosystem.
               </p>
             </div>
 
-            <div className="flex flex-col items-center justify-center gap-4 lg:flex-row">
-              <Button asChild size="lg" className="w-full lg:w-auto">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <Button asChild size="lg" className={wrappingCta}>
                 <Link
                   href="https://github.com/cardano-foundation/CIPs/blob/master/.github/CIP-TEMPLATE.md"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <FileTextIcon className="mr-2 h-4 w-4" />
-                  CIP Template
-                  <ExternalLinkIcon className="ml-2 h-4 w-4" />
+                  <FileTextIcon aria-hidden="true" />
+                  CIP template
+                  <ExternalLinkIcon aria-hidden="true" />
                 </Link>
               </Button>
               <Button
                 asChild
                 variant="outline"
                 size="lg"
-                className="w-full lg:w-auto"
+                className={wrappingCta}
               >
                 <Link
                   href="https://github.com/cardano-foundation/CIPs/blob/master/.github/CPS-TEMPLATE.md"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <FileTextIcon className="mr-2 h-4 w-4" />
-                  CPS Template
-                  <ExternalLinkIcon className="ml-2 h-4 w-4" />
+                  <FileTextIcon aria-hidden="true" />
+                  CPS template
+                  <ExternalLinkIcon aria-hidden="true" />
                 </Link>
               </Button>
             </div>
           </section>
 
-          <div className="space-y-12">
-            <section className="space-y-6">
-              <h2 className="text-3xl leading-tight font-bold tracking-tight">
+          <div className="flex flex-col gap-12">
+            <section
+              aria-labelledby="about-cips"
+              className="flex flex-col gap-6 border-t pt-12"
+            >
+              <h2 id="about-cips" className="text-h2">
                 Cardano Improvement Proposals (CIPs)
               </h2>
 
-              <div className="space-y-4">
-                <p className="text-foreground text-base leading-relaxed">
+              <div className="max-w-(--site-measure) space-y-6 text-body">
+                <p>
                   A Cardano Improvement Proposal (CIP) is a formalised design
                   document for the Cardano community and the name of the process
                   by which such documents are produced and listed. A CIP
@@ -73,7 +88,7 @@ export default function About() {
                   Editors; and how users should go about proposing, discussing
                   and structuring a CIP.
                 </p>
-                <p className="text-foreground text-base leading-relaxed">
+                <p>
                   The Cardano Foundation intends CIPs to be the primary
                   mechanisms for proposing new features, collecting community
                   input on an issue, and documenting design decisions that have
@@ -84,13 +99,16 @@ export default function About() {
               </div>
             </section>
 
-            <section className="space-y-6">
-              <h2 className="text-3xl leading-tight font-bold tracking-tight">
+            <section
+              aria-labelledby="about-cps"
+              className="flex flex-col gap-6 border-t pt-12"
+            >
+              <h2 id="about-cps" className="text-h2">
                 Cardano Problem Statements (CPS)
               </h2>
 
-              <div className="space-y-4">
-                <p className="text-foreground text-base leading-relaxed">
+              <div className="max-w-(--site-measure) space-y-6 text-body">
+                <p>
                   A Cardano Problem Statement (CPS) is a formalised document for
                   the Cardano ecosystem and the name of the process by which
                   such documents are produced and listed. CPSs are meant to
@@ -101,12 +119,19 @@ export default function About() {
             </section>
           </div>
 
-          <section className="from-primary/5 to-primary/10 space-y-8 rounded-2xl border bg-gradient-to-r p-8 text-center lg:p-12">
-            <div className="space-y-4">
-              <h3 className="text-2xl leading-tight font-bold tracking-tight sm:text-3xl">
-                Ready to Contribute?
-              </h3>
-              <p className="text-muted-foreground mx-auto max-w-3xl text-base lg:text-lg">
+          {/* DS Banner / CTA, Brand theme */}
+          <section
+            aria-labelledby="contribute"
+            className="flex flex-col gap-8 rounded-xl bg-brand p-6 text-on-brand sm:p-8 lg:p-12"
+          >
+            <div className="flex flex-col gap-4">
+              <p className="text-eyebrow eyebrow text-(--site-photon)">
+                Get involved
+              </p>
+              <h2 id="contribute" className="text-h2 text-on-brand">
+                Ready to contribute?
+              </h2>
+              <p className="max-w-(--site-measure) text-body text-on-brand">
                 Join the Cardano community in shaping the future of the
                 ecosystem. Whether you have an idea for improvement or have
                 identified a problem that needs solving, your contribution
@@ -114,16 +139,22 @@ export default function About() {
               </p>
             </div>
 
-            <div className="flex flex-col gap-3 sm:justify-center xl:flex-row">
-              <Button asChild size="lg" className="w-full sm:w-auto">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              {/* The single Accent action in this view */}
+              <Button
+                asChild
+                variant="accent"
+                size="lg"
+                className={cn(wrappingCta, 'focus-visible:outline-on-brand')}
+              >
                 <Link
                   href="https://github.com/cardano-foundation/CIPs"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <GitBranchIcon className="mr-2 h-4 w-4" />
+                  <GitBranchIcon aria-hidden="true" />
                   Contribute to CIPs
-                  <ExternalLinkIcon className="ml-2 h-4 w-4" />
+                  <ExternalLinkIcon aria-hidden="true" />
                 </Link>
               </Button>
 
@@ -131,16 +162,16 @@ export default function About() {
                 asChild
                 variant="outline"
                 size="lg"
-                className="w-full sm:w-auto"
+                className={cn(wrappingCta, onBrandOutline)}
               >
                 <Link
                   href="https://github.com/cardano-foundation/cf-cip-frontend"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <CodeIcon className="mr-2 h-4 w-4" />
-                  Contribute to Website
-                  <ExternalLinkIcon className="ml-2 h-4 w-4" />
+                  <CodeIcon aria-hidden="true" />
+                  Contribute to the website
+                  <ExternalLinkIcon aria-hidden="true" />
                 </Link>
               </Button>
 
@@ -148,11 +179,11 @@ export default function About() {
                 asChild
                 variant="outline"
                 size="lg"
-                className="w-full sm:w-auto"
+                className={cn(wrappingCta, onBrandOutline)}
               >
                 <Link href="/contributors">
-                  <UsersIcon className="mr-2 h-4 w-4" />
-                  Meet Contributors
+                  <UsersIcon aria-hidden="true" />
+                  Meet the contributors
                 </Link>
               </Button>
             </div>

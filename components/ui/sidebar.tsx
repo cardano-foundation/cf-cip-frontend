@@ -7,7 +7,6 @@ import { PanelLeft } from 'lucide-react'
 
 import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import {
@@ -28,9 +27,39 @@ import {
 const SIDEBAR_COOKIE_NAME = 'sidebar_state'
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 const SIDEBAR_WIDTH = '300px'
-const SIDEBAR_WIDTH_MOBILE = '18rem'
+const SIDEBAR_WIDTH_MOBILE = '300px'
 const SIDEBAR_WIDTH_ICON = '3rem'
 const SIDEBAR_KEYBOARD_SHORTCUT = 'b'
+// id of the desktop panel, for the triggers' aria-controls
+const SIDEBAR_ID = 'app-sidebar'
+
+// cardano.org navbar icon button: a 36px hit area around a 28px disc in the
+// weak tint (the border hairline in Dark), tint-strong on hover and press.
+// The glyph inherits primary text; focus is the global outline.
+const sidebarIconButtonClassName = cn(
+  'text-foreground relative isolate inline-grid size-9 shrink-0 cursor-pointer place-items-center rounded-full',
+  'before:bg-tint-weak before:ease-site before:absolute before:inset-1 before:-z-10 before:rounded-full before:transition-colors before:duration-(--site-duration-fast) dark:before:bg-(--site-border)',
+  // data-state=open, not aria-expanded: the sidebar trigger carries
+  // aria-expanded for the panel it shows, and must not look pressed for it
+  'hover:before:bg-tint-strong active:before:bg-tint-strong data-[state=open]:before:bg-tint-strong',
+  "disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+)
+
+const SidebarIconButton = React.forwardRef<
+  HTMLButtonElement,
+  React.ComponentProps<'button'> & { asChild?: boolean }
+>(({ className, asChild = false, ...props }, ref) => {
+  const Comp = asChild ? Slot : 'button'
+  return (
+    <Comp
+      ref={ref}
+      data-sidebar="icon-button"
+      className={cn(sidebarIconButtonClassName, className)}
+      {...props}
+    />
+  )
+})
+SidebarIconButton.displayName = 'SidebarIconButton'
 
 type SidebarContextProps = {
   state: 'expanded' | 'collapsed'
@@ -155,7 +184,7 @@ const SidebarProvider = React.forwardRef<
               } as React.CSSProperties
             }
             className={cn(
-              'group/sidebar-wrapper has-[[data-variant=inset]]:bg-sidebar flex min-h-svh w-full',
+              'group/sidebar-wrapper flex min-h-svh w-full has-[[data-variant=inset]]:bg-sidebar',
               className,
             )}
             ref={ref}
@@ -190,12 +219,40 @@ const Sidebar = React.forwardRef<
     ref,
   ) => {
     const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+    const containerRef = React.useRef<HTMLDivElement>(null)
+    const prevState = React.useRef(state)
+    const sheetReturnFocusRef = React.useRef<HTMLElement | null>(null)
+
+    // Desktop offcanvas: the collapsed panel is inert, so keep focus on a
+    // visible control. Collapsing from inside the panel (header trigger,
+    // Cmd+B) moves focus to the floating island's trigger; expanding from the
+    // island (which then unmounts and drops focus to <body>) moves it to the
+    // header trigger. Focus elsewhere on the page is left alone.
+    React.useEffect(() => {
+      const prev = prevState.current
+      prevState.current = state
+      if (isMobile || collapsible !== 'offcanvas' || prev === state) return
+      const active = document.activeElement
+      const dropped = !active || active === document.body
+      if (
+        state === 'collapsed' &&
+        (dropped || containerRef.current?.contains(active))
+      ) {
+        document
+          .querySelector<HTMLElement>('[data-trigger-placement="island"]')
+          ?.focus()
+      } else if (state === 'expanded' && dropped) {
+        document
+          .querySelector<HTMLElement>('[data-trigger-placement="header"]')
+          ?.focus()
+      }
+    }, [state, isMobile, collapsible])
 
     if (collapsible === 'none') {
       return (
         <div
           className={cn(
-            'bg-sidebar text-sidebar-foreground flex h-full w-[--sidebar-width] flex-col',
+            'flex h-full w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground',
             className,
           )}
           ref={ref}
@@ -212,7 +269,41 @@ const Sidebar = React.forwardRef<
           <SheetContent
             data-sidebar="sidebar"
             data-mobile="true"
-            className="bg-sidebar text-sidebar-foreground !w-[18rem] !max-w-[18rem] !min-w-[18rem] p-0 [&>button]:hidden"
+            // The sheet is opened through context (island button, Cmd+B), not
+            // a Radix Trigger, so Radix has nothing to return focus to:
+            // remember the opener and restore it on close.
+            onOpenAutoFocus={() => {
+              // Runs before focus moves in, so activeElement is the opener
+              const el = document.activeElement
+              sheetReturnFocusRef.current =
+                el instanceof HTMLElement && el !== document.body ? el : null
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              const el = sheetReturnFocusRef.current
+              sheetReturnFocusRef.current = null
+              const target = el?.isConnected
+                ? el
+                : document.querySelector<HTMLElement>(
+                    '[data-trigger-placement="island"]',
+                  )
+              target?.focus({ preventScroll: true })
+            }}
+            // Escape closes the innermost layer first: an open menu inside
+            // the sheet (sort) closes and keeps the sheet open
+            onEscapeKeyDown={(event) => {
+              const panel = document.querySelector<HTMLElement>(
+                '[data-mobile="true"] [data-slot="popover-content"]',
+              )
+              if (!panel) return
+              event.preventDefault()
+              const trigger = document.querySelector<HTMLElement>(
+                `[aria-controls="${panel.id}"]`,
+              )
+              trigger?.click()
+              trigger?.focus()
+            }}
+            className="w-(--sidebar-width) max-w-[85vw] gap-0 bg-sidebar p-0 text-sidebar-foreground sm:max-w-[85vw] [&>button]:hidden"
             style={
               {
                 '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
@@ -233,7 +324,7 @@ const Sidebar = React.forwardRef<
     return (
       <div
         ref={ref}
-        className="group peer text-sidebar-foreground hidden md:block"
+        className="group peer hidden text-sidebar-foreground md:block"
         data-state={state}
         data-collapsible={state === 'collapsed' ? collapsible : ''}
         data-variant={variant}
@@ -242,31 +333,39 @@ const Sidebar = React.forwardRef<
         {/* This is what handles the sidebar gap on desktop */}
         <div
           className={cn(
-            'relative w-[--sidebar-width] bg-transparent transition-[width] duration-200 ease-linear',
+            'relative w-(--sidebar-width) bg-transparent transition-[width] duration-(--site-duration-base) ease-site',
             'group-data-[collapsible=offcanvas]:w-0',
             'group-data-[side=right]:rotate-180',
             variant === 'floating' || variant === 'inset'
-              ? 'group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)_+_theme(spacing.4))]'
-              : 'group-data-[collapsible=icon]:w-[--sidebar-width-icon]',
+              ? 'group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]'
+              : 'group-data-[collapsible=icon]:w-(--sidebar-width-icon)',
           )}
         />
         <div
+          ref={containerRef}
+          id={SIDEBAR_ID}
+          // Collapsed off-canvas: out of the tab order and the accessibility
+          // tree, so keyboard focus never lands at x < 0
+          inert={state === 'collapsed' && collapsible === 'offcanvas'}
           className={cn(
-            'fixed inset-y-0 z-10 hidden h-svh w-[--sidebar-width] transition-[left,right,width] duration-200 ease-linear md:flex',
+            'fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-(--site-duration-base) ease-site md:flex',
+            // Hidden once the slide-out ends. visibility is only transitioned
+            // on the way out, so it turns visible at once on expand
+            'group-data-[collapsible=offcanvas]:invisible group-data-[collapsible=offcanvas]:transition-[left,right,width,visibility]',
             side === 'left'
               ? 'left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]'
               : 'right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]',
             // Adjust the padding for floating and inset variants.
             variant === 'floating' || variant === 'inset'
-              ? 'p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)_+_theme(spacing.4)_+2px)]'
-              : 'group-data-[collapsible=icon]:w-[--sidebar-width-icon] group-data-[side=left]:border-r group-data-[side=right]:border-l',
+              ? 'p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]'
+              : 'border-sidebar-border group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l',
             className,
           )}
           {...props}
         >
           <div
             data-sidebar="sidebar"
-            className="bg-sidebar group-data-[variant=floating]:border-sidebar-border flex h-full w-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:shadow"
+            className="flex h-full w-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm"
           >
             {children}
           </div>
@@ -278,18 +377,26 @@ const Sidebar = React.forwardRef<
 Sidebar.displayName = 'Sidebar'
 
 const SidebarTrigger = React.forwardRef<
-  React.ElementRef<typeof Button>,
-  React.ComponentProps<typeof Button>
->(({ className, onClick, ...props }, ref) => {
-  const { toggleSidebar } = useSidebar()
+  HTMLButtonElement,
+  React.ComponentProps<'button'> & {
+    /** Where the trigger sits: in the sidebar header, or in the floating
+        island shown while the sidebar is hidden. Focus moves between the two
+        when the sidebar collapses or expands. */
+    placement?: 'header' | 'island'
+  }
+>(({ className, onClick, placement, ...props }, ref) => {
+  const { toggleSidebar, state, isMobile, openMobile } = useSidebar()
 
   return (
-    <Button
+    <SidebarIconButton
       ref={ref}
+      type="button"
       data-sidebar="trigger"
-      variant="ghost"
-      size="icon"
-      className={cn('h-7 w-7', className)}
+      data-trigger-placement={placement}
+      aria-expanded={isMobile ? openMobile : state === 'expanded'}
+      aria-controls={isMobile ? undefined : SIDEBAR_ID}
+      aria-keyshortcuts="Meta+B Control+B"
+      className={className}
       onClick={(event) => {
         onClick?.(event)
         toggleSidebar()
@@ -297,8 +404,8 @@ const SidebarTrigger = React.forwardRef<
       {...props}
     >
       <PanelLeft />
-      <span className="sr-only">Toggle Sidebar</span>
-    </Button>
+      <span className="sr-only">Sidebar</span>
+    </SidebarIconButton>
   )
 })
 SidebarTrigger.displayName = 'SidebarTrigger'
@@ -318,10 +425,10 @@ const SidebarRail = React.forwardRef<
       onClick={toggleSidebar}
       title="Toggle Sidebar"
       className={cn(
-        'hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex',
+        'absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-[background-color,translate] duration-(--site-duration-fast) ease-site group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex',
         '[[data-side=left]_&]:cursor-w-resize [[data-side=right]_&]:cursor-e-resize',
         '[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize',
-        'group-data-[collapsible=offcanvas]:hover:bg-sidebar group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full',
+        'group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full group-data-[collapsible=offcanvas]:hover:bg-sidebar',
         '[[data-side=left][data-collapsible=offcanvas]_&]:-right-2',
         '[[data-side=right][data-collapsible=offcanvas]_&]:-left-2',
         className,
@@ -340,8 +447,8 @@ const SidebarInset = React.forwardRef<
     <main
       ref={ref}
       className={cn(
-        'bg-background relative flex w-full flex-1 flex-col',
-        'md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow md:peer-data-[state=collapsed]:peer-data-[variant=inset]:ml-2',
+        'relative flex w-full flex-1 flex-col bg-background',
+        'md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[state=collapsed]:peer-data-[variant=inset]:ml-2',
         className,
       )}
       {...props}
@@ -358,10 +465,7 @@ const SidebarInput = React.forwardRef<
     <Input
       ref={ref}
       data-sidebar="input"
-      className={cn(
-        'bg-background focus-visible:ring-sidebar-ring h-8 w-full shadow-none focus-visible:ring-2',
-        className,
-      )}
+      className={cn('h-10 w-full rounded-lg bg-page', className)}
       {...props}
     />
   )
@@ -406,7 +510,7 @@ const SidebarSeparator = React.forwardRef<
     <Separator
       ref={ref}
       data-sidebar="separator"
-      className={cn('bg-sidebar-border mx-2 w-auto', className)}
+      className={cn('mx-3 w-auto bg-sidebar-border', className)}
       {...props}
     />
   )
@@ -439,7 +543,7 @@ const SidebarGroup = React.forwardRef<
     <div
       ref={ref}
       data-sidebar="group"
-      className={cn('relative flex w-full min-w-0 flex-col p-2', className)}
+      className={cn('relative flex w-full min-w-0 flex-col p-3', className)}
       {...props}
     />
   )
@@ -457,7 +561,7 @@ const SidebarGroupLabel = React.forwardRef<
       ref={ref}
       data-sidebar="group-label"
       className={cn(
-        'text-sidebar-foreground/70 ring-sidebar-ring flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium transition-[margin,opacity] duration-200 ease-linear outline-none focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0',
+        'flex h-8 shrink-0 items-center gap-2 rounded-md px-3 text-body-xs eyebrow text-muted-foreground transition-[margin,opacity] duration-(--site-duration-base) ease-site [&>svg]:size-3.5 [&>svg]:shrink-0',
         'group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0',
         className,
       )}
@@ -478,9 +582,9 @@ const SidebarGroupAction = React.forwardRef<
       ref={ref}
       data-sidebar="group-action"
       className={cn(
-        'text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-md p-0 transition-transform outline-none focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0',
+        'absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-sm p-0 text-sidebar-foreground transition-colors duration-(--site-duration-fast) ease-site hover:bg-tint-weak active:bg-tint-strong [&>svg]:size-4 [&>svg]:shrink-0',
         // Increases the hit area of the button on mobile.
-        'after:absolute after:-inset-2 after:md:hidden',
+        'after:absolute after:-inset-2 md:after:hidden',
         'group-data-[collapsible=icon]:hidden',
         className,
       )}
@@ -497,7 +601,7 @@ const SidebarGroupContent = React.forwardRef<
   <div
     ref={ref}
     data-sidebar="group-content"
-    className={cn('w-full text-sm', className)}
+    className={cn('w-full text-body-sm', className)}
     {...props}
   />
 ))
@@ -510,7 +614,7 @@ const SidebarMenu = React.forwardRef<
   <ul
     ref={ref}
     data-sidebar="menu"
-    className={cn('flex w-full min-w-0 flex-col gap-1', className)}
+    className={cn('flex w-full min-w-0 flex-col gap-0.5', className)}
     {...props}
   />
 ))
@@ -529,19 +633,22 @@ const SidebarMenuItem = React.forwardRef<
 ))
 SidebarMenuItem.displayName = 'SidebarMenuItem'
 
+// DS navigation row: Body Small in primary text, radius md, weak tint on
+// hover (text turns accent), strong tint + 600 for the current page.
 const sidebarMenuButtonVariants = cva(
-  'peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-none ring-sidebar-ring transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-[[data-sidebar=menu-action]]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:!size-8 group-data-[collapsible=icon]:!p-2 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0',
+  'peer/menu-button text-foreground ease-site flex w-full items-center gap-2 overflow-hidden rounded-md px-3 text-left transition-[background-color,color,width,height,padding] duration-(--site-duration-fast) hover:bg-tint-weak hover:text-accent-text focus-visible:outline-offset-0 active:bg-tint-strong disabled:pointer-events-none disabled:opacity-50 group-has-[[data-sidebar=menu-action]]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-tint-strong group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0',
   {
     variants: {
       variant: {
-        default: 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+        default: '',
         outline:
-          'bg-background shadow-[0_0_0_1px_hsl(var(--sidebar-border))] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_hsl(var(--sidebar-accent))]',
+          'bg-page shadow-[0_0_0_1px_var(--site-border)] hover:shadow-[0_0_0_1px_var(--site-tint-strong)]',
       },
       size: {
-        default: 'h-8 text-sm',
-        sm: 'h-7 text-xs',
-        lg: 'h-12 text-sm group-data-[collapsible=icon]:!p-0',
+        // ~36px: Body Small (14 / 1.65) + 6px padding
+        default: 'text-body-sm min-h-9 py-1.5',
+        sm: 'text-body-xs min-h-7 py-1',
+        lg: 'text-body-sm min-h-12 py-2 group-data-[collapsible=icon]:p-0!',
       },
     },
     defaultVariants: {
@@ -624,15 +731,15 @@ const SidebarMenuAction = React.forwardRef<
       ref={ref}
       data-sidebar="menu-action"
       className={cn(
-        'text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 transition-transform outline-none focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0',
+        'absolute top-2 right-1 flex aspect-square w-5 items-center justify-center rounded-sm p-0 text-sidebar-foreground transition-colors duration-(--site-duration-fast) ease-site hover:bg-tint-strong [&>svg]:size-4 [&>svg]:shrink-0',
         // Increases the hit area of the button on mobile.
-        'after:absolute after:-inset-2 after:md:hidden',
+        'after:absolute after:-inset-2 md:after:hidden',
         'peer-data-[size=sm]/menu-button:top-1',
-        'peer-data-[size=default]/menu-button:top-1.5',
+        'peer-data-[size=default]/menu-button:top-2',
         'peer-data-[size=lg]/menu-button:top-2.5',
         'group-data-[collapsible=icon]:hidden',
         showOnHover &&
-          'peer-data-[active=true]/menu-button:text-sidebar-accent-foreground group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-[state=open]:opacity-100 md:opacity-0',
+          'group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-[active=true]/menu-button:text-sidebar-accent-foreground data-[state=open]:opacity-100 md:opacity-0',
         className,
       )}
       {...props}
@@ -649,10 +756,10 @@ const SidebarMenuBadge = React.forwardRef<
     ref={ref}
     data-sidebar="menu-badge"
     className={cn(
-      'text-sidebar-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums select-none',
-      'peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[active=true]/menu-button:text-sidebar-accent-foreground',
+      'pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-sm px-1 text-body-xs text-muted-foreground tabular-nums select-none',
+      'peer-data-[active=true]/menu-button:text-foreground',
       'peer-data-[size=sm]/menu-button:top-1',
-      'peer-data-[size=default]/menu-button:top-1.5',
+      'peer-data-[size=default]/menu-button:top-2',
       'peer-data-[size=lg]/menu-button:top-2.5',
       'group-data-[collapsible=icon]:hidden',
       className,
@@ -677,7 +784,7 @@ const SidebarMenuSkeleton = React.forwardRef<
     <div
       ref={ref}
       data-sidebar="menu-skeleton"
-      className={cn('flex h-8 items-center gap-2 rounded-md px-2', className)}
+      className={cn('flex h-9 items-center gap-2 rounded-md px-3', className)}
       {...props}
     >
       {showIcon && (
@@ -687,7 +794,7 @@ const SidebarMenuSkeleton = React.forwardRef<
         />
       )}
       <Skeleton
-        className="h-4 max-w-[--skeleton-width] flex-1"
+        className="h-4 max-w-(--skeleton-width) flex-1"
         data-sidebar="menu-skeleton-text"
         style={
           {
@@ -708,7 +815,7 @@ const SidebarMenuSub = React.forwardRef<
     ref={ref}
     data-sidebar="menu-sub"
     className={cn(
-      'border-sidebar-border mx-3.5 flex min-w-0 translate-x-px flex-col gap-1 border-l px-2.5 py-0.5',
+      'mx-3.5 flex min-w-0 translate-x-px flex-col gap-0.5 border-l border-sidebar-border px-2.5 py-0.5',
       'group-data-[collapsible=icon]:hidden',
       className,
     )}
@@ -740,10 +847,10 @@ const SidebarMenuSubButton = React.forwardRef<
       data-size={size}
       data-active={isActive}
       className={cn(
-        'text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0',
-        'data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground',
-        size === 'sm' && 'text-xs',
-        size === 'md' && 'text-sm',
+        'flex min-h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-3 py-1 text-foreground transition-colors duration-(--site-duration-fast) ease-site hover:bg-tint-weak hover:text-accent-text focus-visible:outline-offset-0 active:bg-tint-strong disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground',
+        'data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground',
+        size === 'sm' && 'text-body-xs',
+        size === 'md' && 'text-body-sm',
         'group-data-[collapsible=icon]:hidden',
         className,
       )}
@@ -762,6 +869,7 @@ export {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
+  SidebarIconButton,
   SidebarInput,
   SidebarInset,
   SidebarMenu,
@@ -777,5 +885,6 @@ export {
   SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
+  sidebarIconButtonClassName,
   useSidebar,
 }
