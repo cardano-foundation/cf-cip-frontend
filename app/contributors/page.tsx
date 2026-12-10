@@ -35,12 +35,16 @@ const Editors = [
     github_link: 'https://github.com/Ryun1',
   },
   {
-    name: 'Adam Dean',
-    github_link: 'https://github.com/Crypto2099',
-  },
-  {
     name: 'Thomas Vellekoop',
     github_link: 'https://github.com/perturbing',
+  },
+  {
+    name: 'Sebastian Nagel',
+    github_link: 'https://github.com/ch1bo',
+  },
+  {
+    name: 'Adam Dean',
+    github_link: 'https://github.com/Crypto2099',
   },
 ]
 
