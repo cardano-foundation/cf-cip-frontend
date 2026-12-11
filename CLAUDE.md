@@ -45,9 +45,12 @@ No test runner is configured.
 
 **UI stack:** shadcn/ui components in `components/ui/` restyled to the cardano.org design system, Radix UI primitives, Tailwind CSS 4 (CSS-only config in `app/globals.css`, no `tailwind.config.js`), Chivo + Chivo Mono via `next/font/google` (`app/layout.tsx`), lucide-react icons.
 
+**Raw HTML is sanitized.** `compileMarkdown` runs with `allowDangerousHtml` (rehype-raw), so `rehype-sanitize` is the first rehype plugin, with GitHub's rules plus the markup our remark plugins emit (`lib/sanitize-schema.ts`). No scripts, event handlers, `javascript:` URLs or inline styles reach the page. A remark plugin that emits new classes or attributes must add them to that schema, or they are stripped. Ids and names in author HTML get the `user-content-` prefix (`lib/user-content.ts`), and `lib/rehype-user-content-ids.ts` rewrites same-page links to match. `components/markdown.tsx` resolves `#anchor` links that come from other pages.
+
 **Custom remark/rehype plugins** in `lib/`:
 - `remark-remove-toc.ts` — strips auto-generated TOC from markdown
 - `remark-relative-links.ts` — converts absolute GitHub links to relative site links
+- `remark-strip-comments.ts` — removes HTML comments from the page; `stripMarkdownComments()` does the same for the `content` field (search index, page descriptions)
 - `rehype-relative-images.ts` — resolves image paths for CIP/CPS content
 - `rehype-unique-ids.ts` — ensures unique heading IDs across the page
 - `rehype-wrap-tables.ts` — wraps every content table in `div.table-wrap` (scroll container with border and radius)
