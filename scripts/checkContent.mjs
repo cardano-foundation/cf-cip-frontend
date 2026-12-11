@@ -123,6 +123,12 @@ const decode = (value) => {
   }
 }
 
+// Anchors written in a document's HTML carry the 'user-content-' prefix
+// (lib/user-content.ts); components/markdown.tsx scrolls '#figure-1' to
+// 'user-content-figure-1' in the browser.
+const hasAnchor = (url, anchor) =>
+  idsOf(url).has(anchor) || idsOf(url).has(`user-content-${anchor}`)
+
 let checked = 0
 for (const [url, html] of pages) {
   for (const match of html.matchAll(/<a\s[^>]*href="([^"]*)"/g)) {
@@ -132,7 +138,7 @@ for (const [url, html] of pages) {
       const [target, anchor] = href.split('#')
       if (!pages.has(target)) {
         errors.push(`${url} links to ${target}, which is not a page`)
-      } else if (anchor && !idsOf(target).has(decode(anchor))) {
+      } else if (anchor && !hasAnchor(target, decode(anchor))) {
         warnings.push(`${url} links to ${href}: no such heading`)
       }
     } else if (href.startsWith('/cips/')) {

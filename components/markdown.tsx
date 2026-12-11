@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type MouseEvent } from 'react'
+import { USER_CONTENT_PREFIX } from '@/lib/user-content'
 
 // Copy buttons are part of the static HTML (lib/rehype-copy-code.ts); one
 // delegated handler serves all of them.
@@ -250,12 +251,34 @@ async function renderDiagrams(root: HTMLElement, isCurrent: () => boolean) {
   }
 }
 
+// Anchors written in a document's HTML (<a id="figure-1">) get the
+// 'user-content-' prefix at build time (lib/rehype-user-content-ids.ts),
+// which also rewrites links inside the same document. A link from elsewhere
+// still says '#figure-1', so scroll to the prefixed anchor, as GitHub does.
+function scrollToUserContent() {
+  let id = window.location.hash.slice(1)
+  try {
+    id = decodeURIComponent(id)
+  } catch {}
+  if (!id || document.getElementById(id)) return
+  const target =
+    document.getElementById(`${USER_CONTENT_PREFIX}${id}`) ??
+    document.getElementsByName(`${USER_CONTENT_PREFIX}${id}`)[0]
+  target?.scrollIntoView()
+}
+
 // Links and image paths are resolved at build time (lib/repo-links.ts), so
 // the HTML is rendered as is; only Mermaid diagrams need the browser. They
 // are rendered after mount and again whenever next-themes switches
 // data-theme on <html>, since the SVG bakes in the token colours.
 const Markdown = ({ content }: { content: string }) => {
   const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    scrollToUserContent()
+    window.addEventListener('hashchange', scrollToUserContent)
+    return () => window.removeEventListener('hashchange', scrollToUserContent)
+  }, [content])
 
   useEffect(() => {
     const root = ref.current

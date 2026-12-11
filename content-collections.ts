@@ -12,9 +12,14 @@ import rehypePrettyCode from 'rehype-pretty-code'
 import rehypeSlug from 'rehype-slug'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
-import remarkStripComments from './lib/remark-strip-comments'
+import remarkStripComments, {
+  stripMarkdownComments,
+} from './lib/remark-strip-comments'
 import remarkGithubAlerts from 'remark-github-alerts'
 import rehypeKatex from 'rehype-katex'
+import rehypeSanitize from 'rehype-sanitize'
+import { sanitizeSchema } from './lib/sanitize-schema'
+import rehypeUserContentIds from './lib/rehype-user-content-ids'
 import { visit } from 'unist-util-visit'
 import type { Root as MdastRoot } from 'mdast'
 import remarkRemoveToc from './lib/remark-remove-toc'
@@ -151,6 +156,11 @@ const renderMarkdown = (
         remarkMermaidBlocks,
       ],
       rehypePlugins: [
+        // First, so it runs straight after rehype-raw (added by
+        // compileMarkdown when allowDangerousHtml is set): author HTML is
+        // sanitized, the markup the plugins below generate is not.
+        [rehypeSanitize, sanitizeSchema],
+        rehypeUserContentIds,
         // MathML only: browsers render it natively, and the default
         // HTML+MathML output shows every formula twice without KaTeX's CSS.
         [rehypeKatex, { output: 'mathml', strict: 'ignore' }],
@@ -268,7 +278,8 @@ const cip = defineCollection({
       slug: dirName,
       slugAsParams: doc._meta.path,
       html, // Add the compiled HTML
-      content: doc.content, // Add raw markdown content for search
+      // Markdown for search and descriptions, without commented-out text
+      content: stripMarkdownComments(doc.content),
 
       // Add compatibility layer for _raw field
       _id: doc._meta.filePath,
@@ -370,7 +381,8 @@ const cps = defineCollection({
       slug: dirName,
       slugAsParams: doc._meta.path,
       html, // Add the compiled HTML
-      content: doc.content, // Add raw markdown content for search
+      // Markdown for search and descriptions, without commented-out text
+      content: stripMarkdownComments(doc.content),
 
       // Add compatibility layer for _raw field
       _id: doc._meta.filePath,
