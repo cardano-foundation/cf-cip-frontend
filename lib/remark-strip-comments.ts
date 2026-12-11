@@ -1,4 +1,6 @@
 import { visit, SKIP } from 'unist-util-visit'
+import { unified } from 'unified'
+import remarkParse from 'remark-parse'
 import type { Node, Parent } from 'unist'
 
 interface HtmlNode extends Node {
@@ -28,4 +30,35 @@ export default function remarkStripComments() {
       node.value = value
     })
   }
+}
+
+// The same comments removed from the markdown source itself, for text built
+// from it rather than from the page (the search index, page descriptions),
+// so commented-out text is not published there either. Comments are found
+// by parsing, so a '<!--' inside a code block is kept, as on the page.
+export function stripMarkdownComments(markdown: string) {
+  const ranges: [number, number][] = []
+  visit(
+    unified().use(remarkParse).parse(markdown),
+    'html',
+    (node: HtmlNode) => {
+      const start = node.position?.start.offset
+      const end = node.position?.end.offset
+      if (
+        start !== undefined &&
+        end !== undefined &&
+        node.value.includes('<!--')
+      ) {
+        ranges.push([start, end])
+      }
+    },
+  )
+  let result = markdown
+  for (const [start, end] of ranges.reverse()) {
+    result =
+      result.slice(0, start) +
+      result.slice(start, end).replace(COMMENT, '') +
+      result.slice(end)
+  }
+  return result
 }
